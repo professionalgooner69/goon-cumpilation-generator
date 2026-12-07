@@ -39,7 +39,7 @@ Phase 5: 60-80 %  Phase 6: 80-90 %   Phase 7: 90-95 %   Phase 8: 95-100 %
 
 Zwischen den Phasen gibt es kurze Pausen (Standard 4 Sekunden, einstellbar). Die Pause liegt mittig auf der Grenze und rastet auf den nächsten Beat oder Drop ein (innerhalb von 1,5 Sekunden). In der Pause steht das Metronom still, die Effekte werden ruhiger und es erscheinen die Pausen-Wörter.
 
-Phasen sind mindestens 8 Sekunden lang (einstellbar). Bei kurzen Liedern werden Phasen zusammengelegt und bekommen den gemittelten Level. Unter 2,5 Minuten lohnt sich die volle Steigerung kaum.
+Phasen sind mindestens 8 Sekunden lang (einstellbar). Bei kurzen Videos schrumpfen Pausen und Mindestlänge automatisch mit, damit alle 8 Phasen vorkommen, auch die letzte. Bei einer Minute sind die letzten Phasen dann nur wenige Sekunden lang. Unter 2,5 Minuten sind die Pausen kürzer als eingestellt; für die volle Steigerung mit langen Pausen ist ein Lied ab 3 Minuten besser.
 
 Modi:
 - Aus: nur die Texte aus dem Effekte-Tab.

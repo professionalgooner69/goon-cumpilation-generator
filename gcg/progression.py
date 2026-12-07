@@ -176,12 +176,13 @@ def load_words(folder, source: str, custom_lines=None):
 
 
 # ------------------------------------------------------------ planning
-def _snap(t, pts):
+def _snap(t, pts, window=None):
     if not pts:
         return t
+    window = SNAP_WINDOW if window is None else window
     i = bisect.bisect_left(pts, t)
     best = min(pts[max(0, i - 1):i + 1], key=lambda p: abs(p - t))
-    return best if abs(best - t) <= SNAP_WINDOW else t
+    return best if abs(best - t) <= window else t
 
 
 def plan_stages(duration, pause_s=4.0, min_phase_s=8.0, snaps=()) -> list:
@@ -189,11 +190,19 @@ def plan_stages(duration, pause_s=4.0, min_phase_s=8.0, snaps=()) -> list:
 
     - phase borders come from PHASE_PERCENT; a pause of pause_s is centred on
       each border; pause edges snap to the nearest beat/drop (within 1.5 s)
-    - a phase shorter than min_phase_s is merged with its neighbour
-      (level = duration-weighted mean), so short songs get fewer phases."""
+    - short videos: pauses, minimum phase length and the snap window shrink
+      together, so ALL 8 phases still appear (the last, strongest ones too)
+    - only if a phase is still shorter than the (shrunk) minimum it is merged
+      with its neighbour (level = duration-weighted mean)."""
     T = max(1.0, float(duration))
     pts = sorted(float(x) for x in snaps)
     pause_s = max(0.0, float(pause_s))
+    smallest = min(hi - lo for (lo, hi) in PHASE_PERCENT) / 100.0 * T
+    need = max(0.1, float(min_phase_s) + pause_s)
+    f = min(1.0, smallest / need)                 # 1 = long enough, <1 = shrink
+    pause_s *= f
+    min_phase_s = max(1.0, float(min_phase_s) * f * 0.75) if f < 1.0 else float(min_phase_s)
+    window = SNAP_WINDOW * max(0.3, f)
     n = len(PHASE_PERCENT)
     phases, pauses, t = [], [], 0.0     # phases: [level, a, b]
     for i, (_, hi) in enumerate(PHASE_PERCENT, 1):
@@ -202,8 +211,8 @@ def plan_stages(duration, pause_s=4.0, min_phase_s=8.0, snaps=()) -> list:
             break
         bd = hi / 100.0 * T
         if pause_s > 0:
-            ps = max(t, _snap(bd - pause_s / 2, pts))
-            pe = _snap(bd + pause_s / 2, pts)
+            ps = max(t, _snap(bd - pause_s / 2, pts, window))
+            pe = _snap(bd + pause_s / 2, pts, window)
             if pe < ps + pause_s * 0.5:
                 pe = ps + pause_s
             ps, pe = min(ps, T), min(pe, T)

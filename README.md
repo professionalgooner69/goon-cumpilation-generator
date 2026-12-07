@@ -69,7 +69,7 @@ Ohne FFmpeg entsteht nur ein größeres Video ohne Ton im ersten Durchgang.
 ## Tipps
 
 - Das Lied sollte **mindestens 2,5 bis 3 Minuten** lang sein, sonst werden die
-  Phasen der Progression zusammengelegt und die Pausen kommen kaum zur Geltung.
+  Phasen und Pausen der Progression kürzer, alle 8 Phasen bleiben aber erhalten.
 - Erst die **Vorschau** (15 Sekunden) rendern, dann das ganze Video.
 - Bei vielen Overlays hilft es, die **CPU-Kerne** im Tab "Render" zu erhöhen.
 - Strobe und sehr schnelle Schnitte können bei Lichtempfindlichkeit

@@ -83,7 +83,7 @@ PROG_MODES = {
 MIN_GOOD_SONG = 150          # seconds: below this the progression phases get merged
 SONG_TIP = ("Tipp: Nimm ein Lied von mindestens 2 bis 3 Minuten. Die Progression (8 Phasen mit "
             "Pausen) und die Effekte kommen erst bei laengeren Liedern richtig zur Geltung. "
-            "Bei kurzen Liedern werden Phasen automatisch zusammengelegt und die Pausen wirken kaum.")
+            "Bei kurzen Liedern werden Phasen und Pausen automatisch kuerzer (alle 8 Phasen bleiben).")
 CUSTOM_PRESET = "Eigene Auswahl"
 PROG_CUSTOM = "Eigene Woerter (selbst eintippen)"
 PAUSE_OPTIONS = ["0", "2", "3", "4", "5", "6", "8"]
@@ -818,8 +818,8 @@ class App(ctk.CTk):
                              float(self.minp_var.get()), snaps)
         txt = ("Ablauf bei " + f"{int(self.len_var.get())} s Laenge:\n" + "\n".join(summary_lines(stages)))
         if self.len_var.get() < MIN_GOOD_SONG:
-            txt += ("\nHinweis: Unter 2,5 Minuten werden Phasen zusammengelegt. Fuer die ganze "
-                    "Steigerung samt Pausen ist ein Lied von 3 Minuten oder mehr besser.")
+            txt += ("\nHinweis: Unter 2,5 Minuten werden Phasen und Pausen kuerzer. Fuer die ganze "
+                    "Steigerung samt langen Pausen ist ein Lied von 3 Minuten oder mehr besser.")
         self.prog_plan_txt.set(txt)
 
     def _refresh_misc(self):
