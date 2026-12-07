@@ -58,6 +58,7 @@ class Job:
     ov_styles: list
     seed: int
     clip: object = None
+    stage_offset: float = 0.0
 
 
 def default_workers(total_seconds):
@@ -69,10 +70,14 @@ def default_workers(total_seconds):
 
 def render(settings, items, out_path, base_dir=".", on_progress=None,
            cancel=None, rng=None, audio_path=None, timeline=None,
-           plan_duration=None) -> RenderResult:
+           plan_duration=None, sink=None, plan_timeline=None,
+           stage_offset=0.0) -> RenderResult:
     """items: validated media list (see media.validate_media).
     plan_duration: length the progression phases are planned for (a preview
-    renders only the first seconds of the full plan)."""
+    renders only the first seconds of the full plan).
+    sink: optional frame sink (write/close/abort/...) used instead of a file
+    (live preview). plan_timeline / stage_offset: render a slice that starts
+    stage_offset seconds into the song - `timeline` is then shifted to 0."""
     s = settings
     rng = rng or random.Random()
     base_dir = Path(base_dir)
@@ -108,7 +113,7 @@ def render(settings, items, out_path, base_dir=".", on_progress=None,
     stages, plan_warn = None, []
     if getattr(s, "progression_mode", "off") != "off":
         stages, plan_warn = build_plan(s, base_dir, float(plan_duration or s.target_duration),
-                                       timeline, rng)
+                                       plan_timeline or timeline, rng)
     eff_on = getattr(s, "progression_mode", "off") == "words_metronome_effects"
 
     ov_styles = [st for st in ov.STYLES if fxs.get("ov_" + st)]
@@ -117,14 +122,14 @@ def render(settings, items, out_path, base_dir=".", on_progress=None,
     ov_blocks = ov.plan_blocks(total_frames, fps, ov_styles, rng) if ov_styles else []
 
     job = Job(s, items, str(base_dir), width, height, fps, total_frames, stages, eff_on,
-              timeline, ov_blocks, ov_styles, rng.getrandbits(31), clip)
+              timeline, ov_blocks, ov_styles, rng.getrandbits(31), clip, float(stage_offset))
 
     # --- how many processes? -----------------------------------------------
     want = int(getattr(s, "render_workers", 0) or 0)
     workers = want if want > 0 else default_workers(float(s.target_duration))
     ff = find_ffmpeg()
     workers = min(workers, max(1, len(segs) // 4))
-    if not ff or workers <= 1:
+    if not ff or workers <= 1 or sink is not None:
         workers = 1
 
     if workers > 1:
@@ -135,7 +140,7 @@ def render(settings, items, out_path, base_dir=".", on_progress=None,
         # res None -> worker processes could not start: fall back to one core
 
     try:
-        writer = open_sink(out_path, width, height, fps, audio_path, float(s.target_duration))
+        writer = sink or open_sink(out_path, width, height, fps, audio_path, float(s.target_duration))
     except Exception as e:
         return RenderResult(False, message=f"Could not start the encoder: {e}")
 
@@ -462,7 +467,7 @@ def _run_segments(job, segs, writer, seed, prev_seg, is_cancelled, progress):
         win = None
         if fxs.get("colorwindow") and item["kind"] == "image" and n >= 8 and rng.random() < 0.3:
             win = fx.prepare_window(base, rng)
-        st = stage_at(stages, (seg.start + n / 2) / fps) if stages else None
+        st = stage_at(stages, (seg.start + n / 2) / fps + job.stage_offset) if stages else None
         if st is not None:
             text = rng.choice(st.words) if st.words else None
             gfac, escale = metronome_factor(st), (effect_scale(st) if eff_on else 1.0)
@@ -513,7 +518,7 @@ def _run_segments(job, segs, writer, seed, prev_seg, is_cancelled, progress):
                     frame = fx.apply_strobe(frame, 0.8 * (1 - fn / max(1, strobe_n)))
                 a = _envelope(fn, n, fade)
                 if beat_text:                        # text sits on the beat grid
-                    sst = stage_at(stages, t) if stages else None
+                    sst = stage_at(stages, t + job.stage_offset) if stages else None
                     words = (sst.words if sst is not None else texts)
                     grp, p = rhythm.text_group(clock, t, s.text_every_beats)
                     word = rhythm.pick_word(words, grp, job.seed)
@@ -566,3 +571,26 @@ def _run_segments(job, segs, writer, seed, prev_seg, is_cancelled, progress):
             return written, True, ""
         prev_img = cur
     return written, False, ""
+
+
+class ListSink:
+    """Collects frames in memory (live preview). Same interface as the file sinks."""
+    has_audio = False
+    encoder = "memory"
+
+    def __init__(self, max_frames=2000):
+        self.frames = []
+        self.max = max_frames
+
+    def write(self, frame):
+        if len(self.frames) < self.max:
+            self.frames.append(frame.copy())
+
+    def error(self):
+        return ""
+
+    def close(self):
+        return True
+
+    def abort(self):
+        self.frames = []

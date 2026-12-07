@@ -7,7 +7,7 @@ set "PYTHON="
 set "VENV_PY=.venv\Scripts\python.exe"
 
 echo ==========================================
-echo   Step 1/3: Checking Python (3.12 or newer)
+echo   Step 1/3: Checking Python (3.12 or 3.13)
 echo ==========================================
 
 py -3.13 --version >nul 2>&1
@@ -15,10 +15,10 @@ if not errorlevel 1 ( set "PYTHON=py -3.13" & goto :found_python )
 py -3.12 --version >nul 2>&1
 if not errorlevel 1 ( set "PYTHON=py -3.12" & goto :found_python )
 
-python -c "import sys; sys.exit(0 if sys.version_info >= (3,12) else 1)" >nul 2>&1
+python -c "import sys; sys.exit(0 if sys.version_info[:2] in ((3,12),(3,13)) else 1)" >nul 2>&1
 if not errorlevel 1 ( set "PYTHON=python" & goto :found_python )
 
-echo [X] Python 3.12 or newer was not found.
+echo [X] Python 3.12 or 3.13 was not found.
 echo.
 choice /c YN /n /m "Install Python 3.12 now via winget? [Y/N]: "
 if errorlevel 2 goto :manual_install
