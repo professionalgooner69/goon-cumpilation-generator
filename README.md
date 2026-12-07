@@ -9,7 +9,7 @@ Start-Datei ist aber eine `.bat`.
 
 ## Schnellstart
 
-1. Python 3.12 oder neuer installieren (`start.bat` bietet das per winget an).
+1. Python 3.12 oder 3.13 installieren (`start.bat` bietet das per winget an). Neuere Versionen haben für einige Bibliotheken noch keine fertigen Pakete.
 2. `start.bat` doppelklicken. Beim ersten Start wird eine private Umgebung
    (`.venv`) angelegt und alles Nötige installiert. Das braucht Internet und
    ein paar Minuten.
@@ -29,6 +29,7 @@ Wer lieber im Terminal arbeitet: `start_terminal.bat`.
 | `text presets` | Wort-Presets für die Progression (`.txt`) |
 | `effect presets` | Effekt-Presets (`.json`) |
 | `overlays` | eigene Overlay-GIFs oder -Videos (schwarz = durchsichtig) |
+| `projects` | gespeicherte Projekte (`.gcgproj`) |
 | `cache` | Vorschau-GIFs und Lied-Analysen, darf gelöscht werden |
 
 Diese Ordner enthalten bewusst keine Medien im Repository. Sie werden beim
@@ -50,6 +51,9 @@ ersten Start angelegt bzw. von dir befüllt.
   (Punch, Lichtpuls, RGB-Versatz).
 - **Progression:** 8 Phasen mit Pausen, pro Phase andere Wörter, schnelleres
   Metronom und stärkere Effekte.
+- **Live-Vorschau:** ein paar Sekunden direkt im Fenster abspielen, an beliebiger Stelle des Liedes.
+- **Projekte:** Lied und alle Einstellungen als eine Datei speichern und laden.
+- **Fortschritt:** Prozent, Restzeit und Signal, wenn das Video fertig ist.
 - **Schnelles Rendern:** mehrere CPU-Kerne, H.264 über FFmpeg (NVIDIA-Beschleunigung
   wird automatisch genutzt, wenn vorhanden).
 

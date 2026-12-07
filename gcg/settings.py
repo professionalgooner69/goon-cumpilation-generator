@@ -144,6 +144,7 @@ class Settings:
     text_every_beats: int = 2                # text changes every n beats (0 = per cut)
     beat_strength: float = 1.0               # strength of punch / pulse / split
     render_workers: int = 0                  # 0 = automatic, 1 = single core
+    notify_done: bool = True                 # sound + blinking window when a render is done
 
     # -- derived ------------------------------------------------------
     def duration_range(self):
@@ -156,19 +157,12 @@ class Settings:
         return lo, hi
 
 
-def load_settings(path: Path) -> Settings:
-    """Load settings.json; unknown keys are ignored, missing ones use defaults."""
+def settings_from_dict(data) -> Settings:
+    """Settings from a dict (settings.json or a project file); unknown keys are
+    ignored, missing ones use defaults."""
     s = Settings()
-    path = Path(path)
-    if not path.exists():
-        return s
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except Exception as e:
-        print(f"  [!] Could not read {path.name} ({e}) - using defaults.")
-        return s
     known = {f.name for f in fields(Settings)}
-    for k, v in data.items():
+    for k, v in (data or {}).items():
         if k in known and v is not None:
             if k == "effects" and isinstance(v, dict):
                 merged = dict(AUTO_EFFECTS)
@@ -176,6 +170,19 @@ def load_settings(path: Path) -> Settings:
                 v = merged
             setattr(s, k, v)
     return s
+
+
+def load_settings(path: Path) -> Settings:
+    """Load settings.json; unknown keys are ignored, missing ones use defaults."""
+    path = Path(path)
+    if not path.exists():
+        return Settings()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as e:
+        print(f"  [!] Could not read {path.name} ({e}) - using defaults.")
+        return Settings()
+    return settings_from_dict(data)
 
 
 def save_settings(s: Settings, path: Path) -> None:
