@@ -205,3 +205,32 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# --- GCG: nie ins Repo (Medien, Ausgaben, persönliche Daten) ---
+content/
+audio files/
+generated goon cumpilations/
+overlays/
+cache/
+text presets/
+effect presets/
+settings.json
+gui_state.json
+fragenclaude.txt
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.mp3
+*.wav
+*.m4a
+*.flac
+*.ogg
+*.jpg
+*.jpeg
+*.webp
+*.bak
+.venv/
+!logo.png
+!icon.ico
+!metronome.gif
