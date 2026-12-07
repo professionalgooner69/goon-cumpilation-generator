@@ -65,7 +65,7 @@ TEXT_BEAT_OPTIONS = {"Bei jedem Schnitt (wie bisher)": 0, "Jeden Beat": 1, "Alle
                      "Alle 4 Beats": 4, "Alle 8 Beats": 8}
 GIF_LOOP_OPTIONS = {"1 Beat": 1.0, "2 Beats": 2.0, "4 Beats": 4.0}
 LIVE_LEN_OPTIONS = {"3 Sekunden": 3, "5 Sekunden": 5, "8 Sekunden": 8}
-PROJECT_DIR_NAME = "projects"
+PROJECT_DIR_NAME = "savefiles"
 WORKER_OPTIONS = {"Automatisch (empfohlen)": 0, "1 (ein Kern)": 1, "2": 2, "3": 3, "4": 4,
                   "6": 6, "8": 8}
 CLIP_OPTIONS = {
@@ -279,9 +279,9 @@ class App(ctk.CTk):
                       ).pack(side="right")
         ctk.CTkButton(top, text="Hilfe", width=70, fg_color="gray35", hover_color="gray25",
                       command=self.open_help).pack(side="right", padx=(8, 0))
-        ctk.CTkButton(top, text="Projekt laden", width=110, fg_color="gray35", hover_color="gray25",
+        ctk.CTkButton(top, text="Laden", width=70, fg_color="gray35", hover_color="gray25",
                       command=self.load_project).pack(side="right", padx=(8, 0))
-        ctk.CTkButton(top, text="Projekt speichern", width=130, fg_color="gray35",
+        ctk.CTkButton(top, text="Speichern", width=90, fg_color="gray35",
                       hover_color="gray25", command=self.save_project).pack(side="right", padx=(8, 0))
 
         self.tabs = ctk.CTkTabview(self)
@@ -665,6 +665,13 @@ class App(ctk.CTk):
                      "Kurze Videos laufen immer auf einem Kern.", text_color="gray", anchor="w"
                      ).grid(row=4, column=1, sticky="w")
 
+        prow = ctk.CTkFrame(parent, fg_color="transparent")
+        prow.pack(fill="x", pady=(8, 0))
+        ctk.CTkLabel(prow, text="Projekt:", width=60, anchor="w").pack(side="left")
+        ctk.CTkButton(prow, text="Speichern", width=110, command=self.save_project).pack(side="left")
+        ctk.CTkButton(prow, text="Laden", width=90, command=self.load_project).pack(side="left", padx=8)
+        ctk.CTkButton(prow, text="Ordner savefiles", width=130, fg_color="gray35", hover_color="gray25",
+                      command=lambda: open_path(self._project_dir())).pack(side="left")
         ctk.CTkSwitch(parent, text="Ton und blinkendes Fenster, wenn das Video fertig ist",
                       variable=self.notify_var).pack(anchor="w", pady=(6, 0))
         row = ctk.CTkFrame(parent, fg_color="transparent")

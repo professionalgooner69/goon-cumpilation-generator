@@ -29,7 +29,7 @@ Wer lieber im Terminal arbeitet: `start_terminal.bat`.
 | `text presets` | Wort-Presets für die Progression (`.txt`) |
 | `effect presets` | Effekt-Presets (`.json`) |
 | `overlays` | eigene Overlay-GIFs oder -Videos (schwarz = durchsichtig) |
-| `projects` | gespeicherte Projekte (`.gcgproj`) |
+| `savefiles` | gespeicherte Projekte (`.gcgproj`) |
 | `cache` | Vorschau-GIFs und Lied-Analysen, darf gelöscht werden |
 
 Diese Ordner enthalten bewusst keine Medien im Repository. Sie werden beim

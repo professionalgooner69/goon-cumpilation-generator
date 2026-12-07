@@ -75,8 +75,8 @@ Ohne erkanntes Lied laufen Metronom und Text wie bisher und die Beat-Effekte tun
 Live-Vorschau (Tab "Live"):
 Rechnet 3, 5 oder 8 Sekunden klein vor und spielt sie direkt im Fenster in Schleife ab, ohne Ton. Mit dem Schieber springst du an eine Stelle des Liedes, zum Beispiel zu einem Drop oder in eine andere Phase. Beats, Text, Phasen und Effekte passen zu dieser Stelle. Die Zufallsschnitte im fertigen Video sind andere.
 
-Projekte (Knöpfe oben rechts):
-"Projekt speichern" legt Lied, Länge und alle Einstellungen in eine .gcgproj-Datei im Ordner "projects". "Projekt laden" stellt alles wieder her. Die Bilder und das Lied selbst stehen nicht in der Datei: Sie müssen im Ordner "content" und "audio files" liegen. Fehlt das Lied, sagt dir das Programm Bescheid.
+Projekte (Knöpfe "Speichern" und "Laden" oben rechts und im Tab "Render"):
+"Speichern" legt Lied, Länge und alle Einstellungen in eine .gcgproj-Datei im Ordner "savefiles". "Laden" stellt alles wieder her. Die Bilder und das Lied selbst stehen nicht in der Datei: Sie müssen im Ordner "content" und "audio files" liegen. Fehlt das Lied, sagt dir das Programm Bescheid.
 
 Fortschritt:
 Beim Rendern zeigt die Statuszeile Prozent, vergangene Zeit und die geschätzte Restzeit, der Fenstertitel zeigt die Prozent. Ist das Video fertig, ertönt ein Signal und das Fenster springt nach vorn (abschaltbar im Tab "Render").
@@ -91,7 +91,7 @@ Alle Ordner liegen neben der Datei start.bat:
 - text presets: Wort-Presets für die Progression (.txt).
 - effect presets: Effekt-Presets (.json).
 - overlays: eigene Overlay-GIFs oder -Videos.
-- projects: gespeicherte Projekte (.gcgproj).
+- savefiles: gespeicherte Projekte (.gcgproj).
 - cache: Vorschau-GIFs und Lied-Analysen. Darf jederzeit gelöscht werden, wird neu erzeugt.
 
 Dateien: settings.json und gui_state.json speichern deine letzten Einstellungen. metronome.gif ist das Metronom, logo.png und icon.ico das Logo.
