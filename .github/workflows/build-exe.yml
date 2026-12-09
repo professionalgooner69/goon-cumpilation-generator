@@ -1,0 +1,75 @@
+name: Build Windows exe
+
+# Baut GCG.exe (PyInstaller, onedir, ohne UPX, selbst gebauter Bootloader,
+# Versionsinfo + Icon) und haengt GCG-windows.zip an ein GitHub-Release.
+# Starten: Actions > "Build Windows exe" > Run workflow (Tag-Name frei waehlbar).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (is created/updated)"
+        default: "exe-latest"
+        required: true
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    env:
+      PYI_VERSION: "6.22.3"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Install PyInstaller (bootloader compiled from source)
+        shell: pwsh
+        run: |
+          $env:PYINSTALLER_COMPILE_BOOTLOADER = "1"
+          pip install --no-cache-dir --no-binary pyinstaller "pyinstaller==$env:PYI_VERSION"
+
+      - name: Build GCG.exe
+        run: python -m PyInstaller --noconfirm --clean --distpath dist --workpath build .github/exe/GCG.spec
+
+      - name: Add default files next to the exe
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "dist/GCG/user data" | Out-Null
+          Copy-Item "user data/metronome.gif" "dist/GCG/user data/" -ErrorAction SilentlyContinue
+          Copy-Item README.md "dist/GCG/" -ErrorAction SilentlyContinue
+          if (Test-Path "user data/audio files") { Copy-Item "user data/audio files" "dist/GCG/user data/audio files" -Recurse }
+          if (-not (Test-Path "dist/GCG/GCG.exe")) { throw "GCG.exe was not built" }
+
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path dist/GCG -DestinationPath GCG-windows.zip -CompressionLevel Optimal
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GCG-windows
+          path: GCG-windows.zip
+
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          gh release view $env:TAG 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $env:TAG --title "GCG for Windows ($env:TAG)" --notes "Ready-to-run Windows build. Download GCG-windows.zip, unzip the WHOLE folder, start GCG\GCG.exe. No Python needed." --target ${{ github.sha }}
+          }
+          gh release upload $env:TAG GCG-windows.zip --clobber
