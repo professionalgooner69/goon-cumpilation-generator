@@ -30,7 +30,9 @@ a = Analysis(
     hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],
-    excludes=["matplotlib", "IPython", "pytest", "PyQt5", "PyQt6", "PySide2", "PySide6", "torch", "tensorflow"],
+    excludes=["matplotlib", "IPython", "pytest", "PyQt5", "PyQt6", "PySide2", "PySide6", "torch", "tensorflow",
+              # not needed by GCG, saves ~9 MB zipped: scikit-learn (only used by unused librosa parts), AVIF image plugin
+              "sklearn", "PIL._avif"],
     noarchive=False,
 )
 pyz = PYZ(a.pure)
