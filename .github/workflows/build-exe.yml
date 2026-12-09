@@ -50,6 +50,7 @@ jobs:
           New-Item -ItemType Directory -Force "dist/GCG/user data" | Out-Null
           Copy-Item "user data/metronome.gif" "dist/GCG/user data/" -ErrorAction SilentlyContinue
           Copy-Item README.md "dist/GCG/" -ErrorAction SilentlyContinue
+          if (Test-Path "user data/audio files") { Copy-Item "user data/audio files" "dist/GCG/user data/audio files" -Recurse }
           if (-not (Test-Path "dist/GCG/GCG.exe")) { throw "GCG.exe was not built" }
 
       - name: Zip

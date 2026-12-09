@@ -241,3 +241,11 @@ projects/
 user data/*
 !user data/metronome.gif
 TestExecutable/
+
+# Beispiellieder werden mitgeliefert
+!user data/audio files/
+user data/audio files/*
+!user data/audio files/1min_gooning_sound_example.mp3
+!user data/audio files/3min_gooning_sound_example.mp3
+!user data/audio files/5min_gooning_sound_example.mp3
+!user data/audio files/psychosexual.m4a
