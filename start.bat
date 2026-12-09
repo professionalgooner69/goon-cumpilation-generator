@@ -96,13 +96,13 @@ echo ==========================================
 echo   Step 3/3: Starting generator (GUI)
 echo ==========================================
 
-if not exist gui.py (
-    echo [X] gui.py not found in %CD%
+if not exist app\gui.py (
+    echo [X] app\gui.py not found in %CD%
     pause
     exit /b 1
 )
 
-"%VENV_PY%" gui.py
+"%VENV_PY%" app\gui.py
 
 echo.
 pause

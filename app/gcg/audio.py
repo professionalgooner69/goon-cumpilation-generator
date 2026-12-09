@@ -5,6 +5,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from .i18n import tr, trf
+
 
 def find_ffmpeg():
     """ffmpeg from PATH, else the one shipped by imageio-ffmpeg (if installed)."""
@@ -61,7 +63,7 @@ def check_ffmpeg() -> dict:
             "message": ""}
     ff = find_ffmpeg()
     if not ff:
-        info["message"] = ("FFmpeg wurde nicht gefunden. Ohne FFmpeg entstehen nur große Videos "
+        info["message"] = tr("FFmpeg wurde nicht gefunden. Ohne FFmpeg entstehen nur große Videos "
                            "ohne Ton im Video (mp4v). Lösung: start.bat erneut ausführen (installiert "
                            "imageio-ffmpeg) oder FFmpeg von ffmpeg.org installieren und in den PATH legen.")
         return info
@@ -73,12 +75,12 @@ def check_ffmpeg() -> dict:
         info["h264"] = "libx264" in r.stdout
         info["nvenc"] = "h264_nvenc" in r.stdout
     except Exception as e:
-        info["message"] = f"FFmpeg gefunden ({ff}), lässt sich aber nicht starten: {e}"
+        info["message"] = trf("FFmpeg gefunden ({0}), lässt sich aber nicht starten: {1}", ff, e)
         return info
     if not info["h264"]:
-        info["message"] = ("FFmpeg ist da, hat aber keinen H.264-Encoder (libx264). "
+        info["message"] = tr("FFmpeg ist da, hat aber keinen H.264-Encoder (libx264). "
                            "Bitte eine vollständige FFmpeg-Version verwenden.")
         return info
     info["ok"] = True
-    info["message"] = "FFmpeg ist in Ordnung" + (" (NVIDIA-Beschleunigung möglich)." if info["nvenc"] else ".")
+    info["message"] = tr("FFmpeg ist in Ordnung") + (tr(" (NVIDIA-Beschleunigung möglich).") if info["nvenc"] else ".")
     return info

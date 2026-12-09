@@ -1,8 +1,8 @@
-"""Grafische Oberflaeche (CustomTkinter) fuer den Goon Cumpilation Generator v2.
+"""Grafische Oberfläche (CustomTkinter) für den Goon Cumpilation Generator v2.
 
-Duenne Huelle: alle Entscheidungen, die vorher im Terminal gefragt wurden,
+Dünne Hülle: alle Entscheidungen, die vorher im Terminal gefragt wurden,
 sind hier Dropdowns, Regler und Schalter. Die Logik bleibt im Paket gcg/
-(unveraendert). Start ueber start.bat.
+(unverändert). Start über start.bat.
 """
 import json
 import os
@@ -13,45 +13,71 @@ import threading
 import time
 from dataclasses import replace, asdict
 from pathlib import Path
+import tkinter as tk
 from tkinter import filedialog, messagebox
 
-BASE_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(BASE_DIR))
+import multiprocessing
+multiprocessing.freeze_support()                # noetig fuer die exe (Render-Prozesse starten die exe neu)
+
+FROZEN = bool(getattr(sys, "frozen", False))    # True in der gebauten GCG.exe
+if FROZEN:
+    for _n in ("stdout", "stderr"):             # --noconsole: es gibt keine Konsole, print() darf nicht abstuerzen
+        if getattr(sys, _n) is None:
+            setattr(sys, _n, open(os.devnull, "w", encoding="utf-8"))
+    APP_DIR = Path(sys._MEIPASS)                # mitgepackte Dateien (logo.png, icon.ico)
+    ROOT_DIR = Path(sys.executable).resolve().parent   # Ordner mit GCG.exe, settings.json, "user data"
+else:
+    APP_DIR = Path(__file__).resolve().parent   # ...\app  (Programmcode)
+    ROOT_DIR = APP_DIR.parent                   # Hauptordner (start.bat, settings.json)
+BASE_DIR = ROOT_DIR / "user data"               # alles, was Nutzer*innen befuellen
+sys.path.insert(0, str(APP_DIR))
+from gcg.layout import migrate_legacy
+MIGRATED, MIGRATE_PROBLEMS = migrate_legacy(ROOT_DIR, BASE_DIR)
+if MIGRATED:
+    print("Moved into 'user data':", ", ".join(MIGRATED))
 
 import customtkinter as ctk
 from PIL import Image
 import cv2
 
-from gcg.settings import (load_settings, save_settings, settings_from_dict, SPEED_PRESETS,
+from gcg import i18n
+from gcg.i18n import tr, trf
+i18n.set_lang(i18n.read_saved_lang(ROOT_DIR))
+i18n.install(ctk)
+i18n.install_dialogs(messagebox, filedialog)
+
+from gcg.settings import (EFFECT_HELP_DE, load_settings, save_settings, settings_from_dict, SPEED_PRESETS,
                           EFFECT_NAMES, AUTO_EFFECTS, MAX_VIDEO_SECONDS, EFFECT_GROUPS,
-                          EFFECT_LABEL_DE)
+                          EFFECT_LABEL_DE, EFFECT_LABEL_EN, EFFECT_HELP_EN)
 from gcg.media import scan_media, validate_media, auto_resolution
 from gcg.audio import list_songs, song_duration, mux_audio, check_ffmpeg
-from gcg.helptext import HELP
+from gcg.helptext import HELP, HELP_EN
 from gcg.renderer import render, ListSink
 from gcg.analysis import Timeline
 from gcg.analysis import analyze_song
-from gcg.progression import (PHASE_PERCENT, plan_stages, summary_lines, list_presets,
+from gcg.progression import (PHASE_PERCENT, plan_stages, summary_lines, list_presets, adjust_note,
                              ensure_default_presets)
 from gcg import effect_presets as efp
 from gcg import previews as pv
+from gcg.downloader_ui import DownloaderTab
 
-SETTINGS_FILE = BASE_DIR / "settings.json"
+SETTINGS_FILE = ROOT_DIR / "settings.json"
 GUI_STATE_FILE = BASE_DIR / "gui_state.json"
 
-NO_SONG = "Kein Lied (stummes Video)"
-CUSTOM_LABEL = "Eigene Werte (Minimum / Maximum selbst festlegen)"
-BEATS_LABEL = "Beat-Sync (Schnitte im Takt des Liedes)"
-BEAT_OPTIONS = {"Jeder Beat": 1, "Jeder 2. Beat": 2, "Jeder 4. Beat": 4}
+NO_SONG = tr("Kein Lied (stummes Video)")
+CUSTOM_LABEL = tr("Eigene Werte (Minimum / Maximum selbst festlegen)")
+BEATS_LABEL = tr("Beat-Sync (Schnitte im Takt des Liedes)")
+BEAT_OPTIONS = {tr("Jeder Beat"): 1, tr("Jeder 2. Beat"): 2, tr("Jeder 4. Beat"): 4}
 
 SPEED_DE = {
     "very_slow": ("Sehr langsam", "Ruhig, viel Zeit zum Anschauen."),
     "slow": ("Langsam", "Entspanntes Tempo."),
-    "medium": ("Mittel", "Gleichmaessig, gut zu verfolgen."),
+    "medium": ("Mittel", "Gleichmäßig, gut zu verfolgen."),
     "fast": ("Schnell", "Schnelle Schnitte."),
     "very_fast": ("Sehr schnell", "Chaotisches Flackern (stroboskopartig!)."),
 }
-EFFECT_DE = EFFECT_LABEL_DE
+EFFECT_DE = EFFECT_LABEL_EN if i18n.LANG == "en" else EFFECT_LABEL_DE
+EFFECT_HELP = EFFECT_HELP_EN if i18n.LANG == "en" else EFFECT_HELP_DE
 RES_OPTIONS = {
     "Automatisch (aus den Bildern)": None,
     "720 x 1280 (hochkant)": [720, 1280],
@@ -65,7 +91,7 @@ TEXT_BEAT_OPTIONS = {"Bei jedem Schnitt (wie bisher)": 0, "Jeden Beat": 1, "Alle
                      "Alle 4 Beats": 4, "Alle 8 Beats": 8}
 GIF_LOOP_OPTIONS = {"1 Beat": 1.0, "2 Beats": 2.0, "4 Beats": 4.0}
 LIVE_LEN_OPTIONS = {"3 Sekunden": 3, "5 Sekunden": 5, "8 Sekunden": 8}
-PROJECT_DIR_NAME = "projects"
+PROJECT_DIR_NAME = "savefiles"
 WORKER_OPTIONS = {"Automatisch (empfohlen)": 0, "1 (ein Kern)": 1, "2": 2, "3": 3, "4": 4,
                   "6": 6, "8": 8}
 CLIP_OPTIONS = {
@@ -77,21 +103,35 @@ CLIP_OPTIONS = {
 }
 PROG_MODES = {
     "off": "Aus (nur Texte aus dem Effekte-Tab)",
-    "words_metronome": "Woerter + Metronom",
-    "words_metronome_effects": "Woerter + Metronom + Effekte (pro Phase staerker)",
+    "words_metronome": "Wörter + Metronom",
+    "words_metronome_effects": "Wörter + Metronom + Effekte (pro Phase stärker)",
 }
+def _trk(d):
+    return {tr(k): v for k, v in d.items()}
+
+
+RES_OPTIONS = _trk(RES_OPTIONS)
+TEXT_BEAT_OPTIONS = _trk(TEXT_BEAT_OPTIONS)
+GIF_LOOP_OPTIONS = _trk(GIF_LOOP_OPTIONS)
+LIVE_LEN_OPTIONS = _trk(LIVE_LEN_OPTIONS)
+WORKER_OPTIONS = _trk(WORKER_OPTIONS)
+CLIP_OPTIONS = _trk(CLIP_OPTIONS)
+PROG_MODES = {k: tr(v) for k, v in PROG_MODES.items()}
+SPEED_DE = {k: (tr(a), tr(b)) for k, (a, b) in SPEED_DE.items()}
 MIN_GOOD_SONG = 150          # seconds: below this the progression phases get merged
-SONG_TIP = ("Tipp: Nimm ein Lied von mindestens 2 bis 3 Minuten. Die Progression (8 Phasen mit "
-            "Pausen) und die Effekte kommen erst bei laengeren Liedern richtig zur Geltung. "
-            "Bei kurzen Liedern werden Phasen automatisch zusammengelegt und die Pausen wirken kaum.")
-CUSTOM_PRESET = "Eigene Auswahl"
-PROG_CUSTOM = "Eigene Woerter (selbst eintippen)"
+SONG_TIP = tr("Tipp: Nimm ein Lied von mindestens 2 bis 3 Minuten. Die Progression (8 Phasen mit "
+            "Pausen) und die Effekte kommen erst bei längeren Liedern richtig zur Geltung. "
+            "Bei kurzen Liedern werden Phasen und Pausen automatisch kürzer (alle 8 Phasen bleiben).")
+CUSTOM_PRESET = tr("Eigene Auswahl")
+PROG_CUSTOM = tr("Eigene Wörter (selbst eintippen)")
+PROG_TEXTS = tr("Meine Texte aus dem Effekte-Tab (zufällig auf die Phasen verteilt)")
 PAUSE_OPTIONS = ["0", "2", "3", "4", "5", "6", "8"]
 MINPHASE_OPTIONS = ["6", "8", "10", "15", "20"]
 
 
 def de(x, nd=1):
-    return f"{x:.{nd}f}".replace(".", ",")
+    s = f"{x:.{nd}f}"
+    return s if i18n.LANG == "en" else s.replace(".", ",")
 
 
 def fmt_mmss(sec):
@@ -168,7 +208,7 @@ class App(ctk.CTk):
         s = self.s
         self.speed_labels = {}        # key -> Label
         for k, p in SPEED_PRESETS.items():
-            lab = f"{SPEED_DE[k][0]}  ({de(p['min'])}-{de(p['max'])} s pro Bild)"
+            lab = trf('{0}  ({1}-{2} s pro Bild)', SPEED_DE[k][0], de(p['min']), de(p['max']))
             self.speed_labels[k] = lab
         self.speed_labels["custom"] = CUSTOM_LABEL
         self.speed_labels["beats"] = BEATS_LABEL
@@ -177,7 +217,7 @@ class App(ctk.CTk):
         key = s.speed if s.speed in self.speed_labels else "fast"
         self.song_var = ctk.StringVar(value=NO_SONG)
         self.song_info = ctk.StringVar(value="")
-        self.media_info = ctk.StringVar(value="Pruefe Medien ...")
+        self.media_info = ctk.StringVar(value="Prüfe Medien ...")
         self.speed_var = ctk.StringVar(value=self.speed_labels[key])
         self.speed_desc = ctk.StringVar(value="")
         inv = {v: k for k, v in BEAT_OPTIONS.items()}
@@ -205,6 +245,7 @@ class App(ctk.CTk):
         inv_w = {v: k for k, v in WORKER_OPTIONS.items()}
         self.workers_var = ctk.StringVar(value=inv_w.get(int(s.render_workers), "Automatisch (empfohlen)"))
         self.rhythm_note = ctk.StringVar(value="")
+        self.texts_note = ctk.StringVar(value="")
         self.notify_var = ctk.BooleanVar(value=bool(s.notify_done))
         self.live_len_var = ctk.StringVar(value="5 Sekunden")
         self.live_start_var = ctk.DoubleVar(value=0.0)
@@ -216,7 +257,7 @@ class App(ctk.CTk):
         clips = dict(CLIP_OPTIONS)
         cur_clip = (float(s.video_clip_min), float(s.video_clip_max))
         if cur_clip not in clips.values():
-            clips[f"{de(cur_clip[0])} bis {de(cur_clip[1])} Sekunden (Einstellungen)"] = cur_clip
+            clips[trf('{0} bis {1} Sekunden (Einstellungen)', de(cur_clip[0]), de(cur_clip[1]))] = cur_clip
         self.clip_options = clips
         self.clip_var = ctk.StringVar(value=next(k for k, v in clips.items() if v == cur_clip))
 
@@ -243,7 +284,7 @@ class App(ctk.CTk):
         res_opts = dict(RES_OPTIONS)
         cur = s.resolution
         if cur and list(cur) not in res_opts.values():
-            res_opts[f"{cur[0]} x {cur[1]} (aus den Einstellungen)"] = list(cur)
+            res_opts[trf('{0} x {1} (aus den Einstellungen)', cur[0], cur[1])] = list(cur)
         self.res_options = res_opts
         cur_lab = next((k for k, v in res_opts.items() if v == (list(cur) if cur else None)),
                        "Automatisch (aus den Bildern)")
@@ -266,7 +307,7 @@ class App(ctk.CTk):
     def _build(self):
         top = ctk.CTkFrame(self, fg_color="transparent")
         top.pack(fill="x", padx=14, pady=(12, 4))
-        logo = BASE_DIR / "logo.png"
+        logo = APP_DIR / "logo.png"
         if logo.exists():
             try:
                 self._logo_img = ctk.CTkImage(Image.open(logo), size=(44, 44))
@@ -277,20 +318,22 @@ class App(ctk.CTk):
                      ).pack(side="left")
         ctk.CTkButton(top, text="Assistent starten", width=150, command=self.open_wizard
                       ).pack(side="right")
+        ctk.CTkButton(top, text="EN" if i18n.LANG == "de" else "DE", width=40, fg_color="gray35",
+                      hover_color="gray25", command=self.switch_language).pack(side="right", padx=(8, 18))
         ctk.CTkButton(top, text="Hilfe", width=70, fg_color="gray35", hover_color="gray25",
                       command=self.open_help).pack(side="right", padx=(8, 0))
-        ctk.CTkButton(top, text="Projekt laden", width=110, fg_color="gray35", hover_color="gray25",
+        ctk.CTkButton(top, text="Laden", width=70, fg_color="gray35", hover_color="gray25",
                       command=self.load_project).pack(side="right", padx=(8, 0))
-        ctk.CTkButton(top, text="Projekt speichern", width=130, fg_color="gray35",
+        ctk.CTkButton(top, text="Speichern", width=90, fg_color="gray35",
                       hover_color="gray25", command=self.save_project).pack(side="right", padx=(8, 0))
 
         self.tabs = ctk.CTkTabview(self)
         self.tabs.pack(fill="both", expand=True, padx=14, pady=6)
-        for t in ("Lied", "Medien", "Tempo & Laenge", "Effekte", "Progression", "Live", "Render"):
+        for t in ("Lied", "Medien", "Tempo & Länge", "Effekte", "Progression", "Live", "Render", "Download"):
             self.tabs.add(t)
         self.build_song_section(self.tabs.tab("Lied"))
         self.build_media_section(self.tabs.tab("Medien"))
-        t = self.tabs.tab("Tempo & Laenge")
+        t = self.tabs.tab("Tempo & Länge")
         self.build_speed_section(t)
         self.build_length_section(t)
         self.build_rhythm_section(t)
@@ -298,6 +341,11 @@ class App(ctk.CTk):
         self.build_progression_scroll(self.tabs.tab("Progression"))
         self.build_live_tab(self.tabs.tab("Live"))
         self.build_render_tab(self.tabs.tab("Render"))
+        self.downloader_tab = DownloaderTab(
+            self.tabs.tab("Download"),
+            get_folder=lambda: BASE_DIR / self.s.download_folder,
+            on_done=self.check_media,
+            open_folder=lambda: open_path(BASE_DIR / self.s.download_folder))
 
         ctk.CTkLabel(self, textvariable=self.status_var, anchor="w"
                      ).pack(fill="x", padx=16, pady=(0, 8))
@@ -306,7 +354,7 @@ class App(ctk.CTk):
         """Window / taskbar icon (icon.ico next to gui.py). CTk resets the icon after
         start-up on Windows, so it is set again shortly afterwards."""
         win = win or self
-        ico = BASE_DIR / "icon.ico"
+        ico = APP_DIR / "icon.ico"
         if not ico.exists():
             return
 
@@ -324,7 +372,7 @@ class App(ctk.CTk):
 
     # --- Lied
     def build_song_section(self, parent):
-        self._section_title(parent, "Lied waehlen")
+        self._section_title(parent, "Lied wählen")
         row = ctk.CTkFrame(parent, fg_color="transparent")
         row.pack(fill="x")
         m = ctk.CTkOptionMenu(row, values=self.song_values, variable=self.song_var, width=420,
@@ -333,12 +381,12 @@ class App(ctk.CTk):
         self._song_menus.append(m)
         ctk.CTkButton(row, text="Neu laden", width=90, command=self.refresh_songs
                       ).pack(side="left", padx=8)
-        ctk.CTkButton(row, text="Ordner oeffnen", width=120,
+        ctk.CTkButton(row, text="Ordner öffnen", width=120,
                       command=lambda: open_path(BASE_DIR / self.s.audio_folder)
                       ).pack(side="left")
         ctk.CTkLabel(parent, textvariable=self.song_info, justify="left", anchor="w",
                      wraplength=700).pack(fill="x", pady=8)
-        ctk.CTkLabel(parent, text=f"MP3-Dateien kommen in den Ordner '{self.s.audio_folder}'.",
+        ctk.CTkLabel(parent, text=trf("MP3-Dateien kommen in den Ordner '{0}'.", self.s.audio_folder),
                      text_color="gray", anchor="w").pack(fill="x")
         ctk.CTkLabel(parent, text=SONG_TIP, text_color="#e0a030", anchor="w", justify="left",
                      wraplength=680).pack(fill="x", pady=(10, 0))
@@ -346,21 +394,21 @@ class App(ctk.CTk):
     # --- Medien
     def build_media_section(self, parent):
         self._section_title(parent, "Bilder und Videos")
-        ctk.CTkLabel(parent, text=f"Ordner: {BASE_DIR / self.s.download_folder}", anchor="w",
+        ctk.CTkLabel(parent, text=trf('Ordner: {0}', BASE_DIR / self.s.download_folder), anchor="w",
                      wraplength=700, justify="left").pack(fill="x")
         ctk.CTkLabel(parent, textvariable=self.media_info, anchor="w").pack(fill="x", pady=6)
         row = ctk.CTkFrame(parent, fg_color="transparent")
         row.pack(fill="x")
-        ctk.CTkButton(row, text="Neu pruefen", width=110, command=self.check_media).pack(side="left")
-        ctk.CTkButton(row, text="Ordner oeffnen", width=120,
+        ctk.CTkButton(row, text="Neu prüfen", width=110, command=self.check_media).pack(side="left")
+        ctk.CTkButton(row, text="Ordner öffnen", width=120,
                       command=lambda: open_path(BASE_DIR / self.s.download_folder)
                       ).pack(side="left", padx=8)
-        ctk.CTkButton(row, text="Anderen Ordner waehlen", width=170, command=self.choose_media_folder
+        ctk.CTkButton(row, text="Anderen Ordner wählen", width=170, command=self.choose_media_folder
                       ).pack(side="left")
-        ctk.CTkButton(row, text="Downloader starten", width=150, command=self.start_downloader
+        ctk.CTkButton(row, text="Zum Download-Tab", width=150, command=self.start_downloader
                       ).pack(side="left", padx=8)
-        ctk.CTkLabel(parent, text="Der Downloader (Reddit / Coomer) oeffnet ein eigenes Konsolenfenster.\n"
-                     "Danach auf 'Neu pruefen' klicken.", text_color="gray", justify="left",
+        ctk.CTkLabel(parent, text="Neue Bilder und Videos laden: Tab 'Download' (Reddit, Redgifs, coomer).\n"
+                     "Danach wird der Ordner automatisch neu geprüft.", text_color="gray", justify="left",
                      anchor="w").pack(fill="x", pady=8)
 
     # --- Tempo
@@ -413,7 +461,7 @@ class App(ctk.CTk):
 
     # --- Laenge
     def build_length_section(self, parent):
-        self._section_title(parent, "Laenge des Videos")
+        self._section_title(parent, "Länge des Videos")
         ctk.CTkSwitch(parent, text="So lang wie das Lied", variable=self.full_var).pack(anchor="w")
         row = ctk.CTkFrame(parent, fg_color="transparent")
         row.pack(fill="x", pady=4)
@@ -429,11 +477,11 @@ class App(ctk.CTk):
         self._section_title(parent, "Videos aus dem Medienordner")
         crow = ctk.CTkFrame(parent, fg_color="transparent")
         crow.pack(fill="x")
-        ctk.CTkLabel(crow, text="Clip-Laenge", width=90, anchor="w").pack(side="left")
+        ctk.CTkLabel(crow, text="Clip-Länge", width=90, anchor="w").pack(side="left")
         ctk.CTkOptionMenu(crow, values=list(self.clip_options), variable=self.clip_var, width=300
                           ).pack(side="left")
-        ctk.CTkLabel(parent, text="Ein zufaelliger Ausschnitt jedes Videos laeuft so lange. "
-                     "Bei Beat-Sync ueber mehrere Beats.", text_color="gray", anchor="w"
+        ctk.CTkLabel(parent, text="Ein zufälliger Ausschnitt jedes Videos läuft so lange. "
+                     "Bei Beat-Sync über mehrere Beats.", text_color="gray", anchor="w"
                      ).pack(fill="x")
         self.refresh()
 
@@ -467,11 +515,16 @@ class App(ctk.CTk):
             grid = ctk.CTkFrame(parent, fg_color="transparent")
             grid.pack(fill="x")
             self._effect_cards(grid, gnames, cols)
-        ctk.CTkLabel(parent, text="Eigene Overlay-Dateien (GIF/Video, schwarzer Hintergrund = durchsichtig) "
-                     f"kommen in den Ordner '{self.s.overlays_folder}'.", text_color="gray", anchor="w",
+        ctk.CTkLabel(parent, text=trf("Eigene Overlay-Dateien (GIF/Video, schwarzer Hintergrund = durchsichtig) kommen in den Ordner '{0}'.", self.s.overlays_folder), text_color="gray", anchor="w",
                      wraplength=680, justify="left").pack(fill="x", pady=(8, 0))
         ctk.CTkLabel(parent, text="Texte (mit Komma trennen):", anchor="w").pack(fill="x", pady=(8, 0))
-        ctk.CTkEntry(parent, textvariable=self.text_var, width=520).pack(anchor="w")
+        trow = ctk.CTkFrame(parent, fg_color="transparent")
+        trow.pack(fill="x")
+        ctk.CTkEntry(trow, textvariable=self.text_var, width=520).pack(side="left")
+        ctk.CTkButton(trow, text="Daraus eine Progression machen", width=230,
+                      command=self.texts_to_progression).pack(side="left", padx=8)
+        ctk.CTkLabel(parent, textvariable=self.texts_note, text_color="gray", anchor="w",
+                     justify="left", wraplength=700).pack(fill="x")
         ctk.CTkLabel(parent, textvariable=self.warn_txt, text_color="#e0a030", anchor="w",
                      justify="left", wraplength=700).pack(fill="x", pady=8)
         self.refresh()
@@ -494,6 +547,9 @@ class App(ctk.CTk):
                 self._prev_labels.append((k, lab))
             lab.pack(padx=6, pady=2)
             ctk.CTkSwitch(card, text="An", variable=self.fx_vars[k]).pack(pady=(2, 8))
+            tip = EFFECT_HELP.get(k, "")
+            for wdg in (card, lab, *card.winfo_children()):
+                Tooltip(wdg, tip)
 
     # --- Effekt-Presets und Vorschau-GIFs
     def _preset_folder(self):
@@ -550,7 +606,7 @@ class App(ctk.CTk):
                 loaded = {n: pv.read_frames(p) for n, p in files.items()}
             except Exception as e:
                 loaded, msg = {}, str(e)
-                self.ui(lambda: self.log(f"Vorschau-GIFs konnten nicht erzeugt werden: {msg}"))
+                self.ui(lambda: self.log(trf('Vorschau-GIFs konnten nicht erzeugt werden: {0}', msg)))
             self.ui(lambda: self._previews_done(loaded))
 
         threading.Thread(target=work, daemon=True).start()
@@ -584,8 +640,9 @@ class App(ctk.CTk):
     # --- Progression
     def refresh_prog_sources(self):
         names = list_presets(BASE_DIR / self.s.presets_folder)
-        self.prog_src_labels = {f"Preset: {n}": n for n in names}
+        self.prog_src_labels = {trf('Preset: {0}', n): n for n in names}
         self.prog_src_labels[PROG_CUSTOM] = "custom"
+        self.prog_src_labels[PROG_TEXTS] = "texts"
         for m in list(self._prog_menus):
             try:
                 m.configure(values=list(self.prog_src_labels))
@@ -600,15 +657,15 @@ class App(ctk.CTk):
     def build_progression_section(self, parent):
         self._section_title(parent, "Progression (8 Phasen)")
         ctk.CTkLabel(parent, wraplength=680, justify="left", anchor="w", text_color="gray",
-                     text="Das Video steigert sich in 8 Phasen (in Prozent der Laenge), dazwischen kommen "
-                          "Pausen: PAUSE-Woerter, das Metronom steht still, die Bilder laufen weiter. "
-                          "Pro Phase andere Woerter und ein schnelleres Metronom, optional staerkere Effekte."
+                     text="Das Video steigert sich in 8 Phasen (in Prozent der Länge), dazwischen kommen "
+                          "Pausen: PAUSE-Wörter, das Metronom steht still, die Bilder laufen weiter. "
+                          "Pro Phase andere Wörter und ein schnelleres Metronom, optional stärkere Effekte."
                      ).pack(fill="x")
         ctk.CTkOptionMenu(parent, values=list(PROG_MODES.values()), variable=self.prog_mode_var,
                           width=470, dynamic_resizing=False).pack(anchor="w", pady=6)
         row = ctk.CTkFrame(parent, fg_color="transparent")
         row.pack(fill="x", pady=2)
-        ctk.CTkLabel(row, text="Woerter aus", width=130, anchor="w").pack(side="left")
+        ctk.CTkLabel(row, text="Wörter aus", width=130, anchor="w").pack(side="left")
         m = ctk.CTkOptionMenu(row, values=list(self.prog_src_labels), variable=self.prog_src_var, width=330)
         m.pack(side="left")
         self._prog_menus.append(m)
@@ -625,12 +682,12 @@ class App(ctk.CTk):
         holder = ctk.CTkFrame(parent, fg_color="transparent")
         holder.pack(fill="x")
         custom = ctk.CTkFrame(holder, fg_color="transparent")
-        ctk.CTkLabel(custom, anchor="w", text_color="gray", text="Woerter je Phase, mit Komma getrennt "
-                     "(alles wird gross geschrieben, 5 zufaellige pro Phase):").pack(fill="x", pady=(6, 2))
+        ctk.CTkLabel(custom, anchor="w", text_color="gray", text="Wörter je Phase, mit Komma getrennt "
+                     "(alles wird groß geschrieben, 5 zufällige pro Phase):").pack(fill="x", pady=(6, 2))
         for i in range(8):
             r = ctk.CTkFrame(custom, fg_color="transparent")
             r.pack(fill="x", pady=1)
-            ctk.CTkLabel(r, text=f"Phase {i + 1}", width=70, anchor="w").pack(side="left")
+            ctk.CTkLabel(r, text=trf('Phase {0}', i + 1), width=70, anchor="w").pack(side="left")
             ctk.CTkEntry(r, textvariable=self.custom_vars[i], width=520).pack(side="left")
         self._prog_frames.append(custom)
         ctk.CTkLabel(parent, textvariable=self.prog_plan_txt, justify="left", anchor="w",
@@ -649,7 +706,7 @@ class App(ctk.CTk):
         self._section_title(parent, "Ausgabe")
         grid = ctk.CTkFrame(parent, fg_color="transparent")
         grid.pack(fill="x")
-        ctk.CTkLabel(grid, text="Aufloesung", width=110, anchor="w").grid(row=0, column=0, pady=3)
+        ctk.CTkLabel(grid, text="Auflösung", width=110, anchor="w").grid(row=0, column=0, pady=3)
         ctk.CTkOptionMenu(grid, values=list(self.res_options), variable=self.res_var, width=300
                           ).grid(row=0, column=1, sticky="w")
         ctk.CTkLabel(grid, text="Bilder/Sekunde", width=110, anchor="w").grid(row=1, column=0, pady=3)
@@ -665,6 +722,13 @@ class App(ctk.CTk):
                      "Kurze Videos laufen immer auf einem Kern.", text_color="gray", anchor="w"
                      ).grid(row=4, column=1, sticky="w")
 
+        prow = ctk.CTkFrame(parent, fg_color="transparent")
+        prow.pack(fill="x", pady=(8, 0))
+        ctk.CTkLabel(prow, text="Projekt:", width=60, anchor="w").pack(side="left")
+        ctk.CTkButton(prow, text="Speichern", width=110, command=self.save_project).pack(side="left")
+        ctk.CTkButton(prow, text="Laden", width=90, command=self.load_project).pack(side="left", padx=8)
+        ctk.CTkButton(prow, text="Ordner savefiles", width=130, fg_color="gray35", hover_color="gray25",
+                      command=lambda: open_path(self._project_dir())).pack(side="left")
         ctk.CTkSwitch(parent, text="Ton und blinkendes Fenster, wenn das Video fertig ist",
                       variable=self.notify_var).pack(anchor="w", pady=(6, 0))
         row = ctk.CTkFrame(parent, fg_color="transparent")
@@ -678,7 +742,7 @@ class App(ctk.CTk):
         self.btn_cancel = ctk.CTkButton(row, text="Abbrechen", width=110, fg_color="#a03030",
                                         hover_color="#802020", state="disabled", command=self.cancel.set)
         self.btn_cancel.pack(side="left")
-        ctk.CTkButton(row, text="Ausgabeordner oeffnen", width=170,
+        ctk.CTkButton(row, text="Ausgabeordner öffnen", width=170,
                       command=lambda: open_path(self._out_dir())).pack(side="right")
 
         self.bar = ctk.CTkProgressBar(parent)
@@ -757,8 +821,7 @@ class App(ctk.CTk):
             tl = self.timeline
             if tl and tl.beats:
                 sec = 60.0 / max(40.0, tl.bpm) * BEAT_OPTIONS.get(self.beat_var.get(), 2)
-                self.speed_desc.set(f"Schnitte landen auf dem Beat ({tl.bpm:.0f} BPM), etwa "
-                                    f"{de(sec, 2)} s pro Bild, und immer auf Drops.")
+                self.speed_desc.set(trf('Schnitte landen auf dem Beat ({0:.0f} BPM), etwa {1} s pro Bild, und immer auf Drops.', tl.bpm, de(sec, 2)))
             else:
                 self.speed_desc.set("Braucht ein Lied mit erfolgreicher Analyse (Tab 'Lied').")
         self.min_txt.set(f"{de(max(0.03, self.min_var.get()), 2)} s")
@@ -790,15 +853,15 @@ class App(ctk.CTk):
         else:
             self.len_var.set(float(min(max(1, round(self.len_var.get())), cap)))
         n = int(round(self.len_var.get()))
-        self.len_txt.set(f"{n} s  ({fmt_time(n)} min)")
+        self.len_txt.set(trf('{0} s  ({1} min)', n, fmt_time(n)))
         target = self.len_var.get()
         cuts = target / max(0.03, self.avg_cut())
         n_media = len(self.items)
-        txt = f"Etwa {int(cuts)} Schnitte, {n_media} Datei(en) vorhanden."
+        txt = trf('Etwa {0} Schnitte, {1} Datei(en) vorhanden.', int(cuts), n_media)
         if n_media and cuts > n_media:
-            txt += f" Jede Datei wuerde etwa {de(cuts / n_media)}x gezeigt."
+            txt += trf(' Jede Datei würde etwa {0}x gezeigt.', de(cuts / n_media))
             if not self.repeat_var.get():
-                txt += "\nAchtung: Ohne Wiederholung endet das Video frueher."
+                txt += "\nAchtung: Ohne Wiederholung endet das Video früher."
         self.est_txt.set(txt)
 
     def _refresh_prog(self):
@@ -816,10 +879,13 @@ class App(ctk.CTk):
             snaps = list(self.timeline.beats) + list(self.timeline.drops)
         stages = plan_stages(self.len_var.get(), float(self.pause_var.get()),
                              float(self.minp_var.get()), snaps)
-        txt = ("Ablauf bei " + f"{int(self.len_var.get())} s Laenge:\n" + "\n".join(summary_lines(stages)))
+        txt = trf('Ablauf bei {0} s Länge:\n', int(self.len_var.get())) + "\n".join(summary_lines(stages))
         if self.len_var.get() < MIN_GOOD_SONG:
-            txt += ("\nHinweis: Unter 2,5 Minuten werden Phasen zusammengelegt. Fuer die ganze "
-                    "Steigerung samt Pausen ist ein Lied von 3 Minuten oder mehr besser.")
+            txt += ("\nHinweis: Unter 2,5 Minuten werden Phasen und Pausen kürzer. Für die ganze "
+                    "Steigerung samt langen Pausen ist ein Lied von 3 Minuten oder mehr besser.")
+        note = adjust_note(self.len_var.get(), float(self.pause_var.get()), float(self.minp_var.get()))
+        if note:
+            txt += "\n" + note
         self.prog_plan_txt.set(txt)
 
     def _refresh_misc(self):
@@ -828,15 +894,21 @@ class App(ctk.CTk):
             self.fx_vars["saturation"].set(False)
         w = ""
         if self.fx_vars["strobe"].get() or self.speed_key() == "very_fast":
-            w = ("Warnung: Strobe und sehr schnelle Schnitte koennen bei "
-                 "Lichtempfindlichkeit (Epilepsie) Anfaelle ausloesen.")
+            w = ("Warnung: Strobe und sehr schnelle Schnitte können bei "
+                 "Lichtempfindlichkeit (Epilepsie) Anfälle auslösen.")
         self.warn_txt.set(w)
+        if self.prog_mode_key() != "off" and self.prog_src_key() != "texts":
+            self.texts_note.set("Hinweis: Bei aktiver Progression werden diese Texte ignoriert. Mit dem Knopf "
+                                "rechts verteilst du sie stattdessen auf die Phasen.")
+        elif self.prog_mode_key() != "off":
+            self.texts_note.set("Diese Texte werden zufällig auf die 8 Phasen verteilt.")
+        else:
+            self.texts_note.set("Ohne Progression erscheinen diese Texte zufällig bei den Schnitten.")
         beat_fx = [k for k in ("punch", "beatpulse", "beatsplit") if self.fx_vars[k].get()]
         wants = (beat_fx or self.sync_var.get()
                  or TEXT_BEAT_OPTIONS.get(self.text_beat_var.get(), 0) > 0)
         if self.timeline and self.timeline.beats:
-            self.rhythm_note.set(f"Lied erkannt: etwa {int(round(self.timeline.bpm))} BPM, "
-                                 f"{len(self.timeline.drops)} Drop(s). Alles Rhythmische sitzt darauf.")
+            self.rhythm_note.set(trf('Lied erkannt: etwa {0} BPM, {1} Drop(s). Alles Rhythmische sitzt darauf.', int(round(self.timeline.bpm)), len(self.timeline.drops)))
         elif wants:
             self.rhythm_note.set("Ohne analysiertes Lied gibt es keinen Takt: Metronom und Text laufen "
                                  "dann wie bisher, Beat-Effekte tun nichts. Wähle oben ein Lied.")
@@ -859,7 +931,8 @@ class App(ctk.CTk):
         want = cur
         if initial:
             try:
-                want = json.loads(GUI_STATE_FILE.read_text(encoding="utf-8")).get("song", NO_SONG)
+                want = json.loads(GUI_STATE_FILE.read_text(encoding="utf-8")).get("song", "")
+                want = want or NO_SONG
             except Exception:
                 want = NO_SONG
             if want not in self.song_values:
@@ -873,8 +946,7 @@ class App(ctk.CTk):
 
     def _short_song_note(self):
         if self.song_path and self.song_len and self.song_len < MIN_GOOD_SONG:
-            return (f"\n\nAchtung: Das Lied ist nur {fmt_time(self.song_len)} min lang. Fuer die Progression "
-                    "und die Pausen sind mindestens 2 bis 3 Minuten besser.")
+            return (trf('\n\nAchtung: Das Lied ist nur {0} min lang. Für die Progression und die Pausen sind mindestens 2 bis 3 Minuten besser.', fmt_time(self.song_len)))
         return ""
 
     def on_song_change(self):
@@ -884,13 +956,13 @@ class App(ctk.CTk):
         self.timeline = None
         if name == NO_SONG or name not in self.songs:
             self.song_path, self.song_len = None, None
-            self.song_info.set("Kein Lied gewaehlt - das Video wird stumm.")
+            self.song_info.set("Kein Lied gewählt - das Video wird stumm.")
             self.refresh()
             return
         self.song_path = self.songs[name]
         self.song_len = song_duration(self.song_path)
-        ln = fmt_time(self.song_len) + " min" if self.song_len else "Laenge unbekannt"
-        self.song_info.set(f"Laenge: {ln}\nAnalysiere das Lied (beim ersten Mal dauert es etwas) ..."
+        ln = fmt_time(self.song_len) + " min" if self.song_len else "Länge unbekannt"
+        self.song_info.set(trf('Länge: {0}\nAnalysiere das Lied (beim ersten Mal dauert es etwas) ...', ln)
                            + self._short_song_note())
         self.refresh()
         path = self.song_path
@@ -912,11 +984,9 @@ class App(ctk.CTk):
         note = self._short_song_note()
         if tl:
             drops = ", ".join(fmt_time(d) for d in tl.drops) if tl.drops else "keine gefunden"
-            self.song_info.set(f"Laenge: {ln}\nTempo: {tl.bpm:.0f} BPM, {len(tl.beats)} Beats\n"
-                               f"Drops bei: {drops}{note}")
+            self.song_info.set(trf('Länge: {0}\nTempo: {1:.0f} BPM, {2} Beats\nDrops bei: {3}{4}', ln, tl.bpm, len(tl.beats), drops, note))
         else:
-            self.song_info.set(f"Laenge: {ln}\nAnalyse fehlgeschlagen: {err}\n"
-                               f"Beat-Sync ist nicht verfuegbar.{note}")
+            self.song_info.set(trf('Länge: {0}\nAnalyse fehlgeschlagen: {1}\nBeat-Sync ist nicht verfügbar.{2}', ln, err, note))
         self.refresh()
 
     # -------------------------------------------------------------- media
@@ -924,7 +994,7 @@ class App(ctk.CTk):
         if self.media_checking:
             return
         self.media_checking = True
-        self.media_info.set("Pruefe Dateien ...")
+        self.media_info.set("Prüfe Dateien ...")
         folder = BASE_DIR / self.s.download_folder
         folder.mkdir(exist_ok=True)
 
@@ -938,7 +1008,7 @@ class App(ctk.CTk):
         self.media_checking = False
         self.items = items
         imgs = sum(1 for i in items if i["kind"] == "image")
-        self.media_info.set(f"{imgs} Bild(er) und {len(items) - imgs} Video(s) nutzbar.")
+        self.media_info.set(trf('{0} Bild(er) und {1} Video(s) nutzbar.', imgs, len(items) - imgs))
         if not self.previews_busy and not self.preview_frames:
             self.build_previews()
         self.refresh()
@@ -952,18 +1022,11 @@ class App(ctk.CTk):
             except Exception:
                 self.s.download_folder = d
             self.check_media()
-            messagebox.showinfo("Ordner", f"Medienordner:\n{d}\n\nGilt ab jetzt (Tab-Anzeige nach Neustart).")
+            messagebox.showinfo("Ordner", trf('Medienordner:\n{0}\n\nGilt ab jetzt (Tab-Anzeige nach Neustart).', d))
 
     def start_downloader(self):
-        folder = BASE_DIR / self.s.download_folder
-        folder.mkdir(exist_ok=True)
-        code = f"from downloader import run_downloader; run_downloader({str(folder)!r})"
-        flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
-        try:
-            subprocess.Popen([sys.executable, "-c", code], cwd=str(BASE_DIR), creationflags=flags)
-            self.status_var.set("Downloader laeuft in einem eigenen Fenster. Danach 'Neu pruefen'.")
-        except Exception as e:
-            messagebox.showerror("Downloader", str(e))
+        self.tabs.set("Download")
+        self.status_var.set("Link im Tab 'Download' einfügen und auf 'Herunterladen' klicken.")
 
     # ------------------------------------------------------------ settings
     def apply_to_settings(self):
@@ -1004,7 +1067,8 @@ class App(ctk.CTk):
         try:
             self.apply_to_settings()
             save_settings(self.s, SETTINGS_FILE)
-            GUI_STATE_FILE.write_text(json.dumps({"song": self.song_var.get()}), encoding="utf-8")
+            GUI_STATE_FILE.write_text(json.dumps({"song": "" if self.song_var.get() == NO_SONG else self.song_var.get()}),
+                                      encoding="utf-8")
         except Exception:
             pass
 
@@ -1032,7 +1096,7 @@ class App(ctk.CTk):
                 name = name[:-4]
             fn = f"{name}.mp4"
             if (out_dir / fn).exists() and not messagebox.askyesno(
-                    "Datei existiert", f"{fn} gibt es schon. Ueberschreiben?"):
+                    "Datei existiert", trf('{0} gibt es schon. Überschreiben?', fn)):
                 return None
             return fn
         highest = 0
@@ -1042,7 +1106,7 @@ class App(ctk.CTk):
             except ValueError:
                 pass
         self.s.auto_counter = max(highest, self.s.auto_counter) + 1
-        return f"goon_cumpilation_{self.s.auto_counter:04d}.mp4"
+        return trf('goon_cumpilation_{0:04d}.mp4', self.s.auto_counter)
 
     def on_progress(self, label, cur, total):
         frac = min(1.0, cur / max(1, total))
@@ -1055,9 +1119,9 @@ class App(ctk.CTk):
         if frac > 0.02 and len(self._samples) >= 2:
             (t0, f0), (t1, f1) = self._samples[0], self._samples[-1]
             if f1 > f0 and t1 > t0:
-                eta = f", noch ca. {fmt_mmss((1.0 - frac) * (t1 - t0) / (f1 - f0))} min"
-        self.status_var.set(f"{label}: {frac * 100:.0f} %  (vergangen {fmt_mmss(el)} min{eta})")
-        self.title(f"{frac * 100:.0f} %  -  Goon Cumpilation Generator")
+                eta = trf(', noch ca. {0} min', fmt_mmss((1.0 - frac) * (t1 - t0) / (f1 - f0)))
+        self.status_var.set(trf('{0}: {1:.0f} %  (vergangen {2} min{3})', label, frac * 100, fmt_mmss(el), eta))
+        self.title(trf('{0:.0f} %  -  Goon Cumpilation Generator', frac * 100))
 
     def notify_done(self):
         """Sound + window to the front when a long render is finished."""
@@ -1102,7 +1166,7 @@ class App(ctk.CTk):
             if not fn:
                 return
             rs = s
-            final, tmp = out_dir / fn, out_dir / f"_temp_{fn}"
+            final, tmp = out_dir / fn, out_dir / trf('_temp_{0}', fn)
             label = "Rendern"
         save_settings(s, SETTINGS_FILE)
         self.cancel.clear()
@@ -1111,7 +1175,7 @@ class App(ctk.CTk):
         self._t0 = time.time()
         self._samples = []
         self.tabs.set("Render")
-        self.log(f"--- {label} startet ({rs.target_duration:.0f} s, Tempo: {s.speed}) ---")
+        self.log(trf('--- {0} startet ({1:.0f} s, Tempo: {2}) ---', label, rs.target_duration, s.speed))
 
         def progress(stage, cur, total):
             self.ui(lambda: self.on_progress(label, cur, total))
@@ -1125,19 +1189,19 @@ class App(ctk.CTk):
                              audio_path=song, timeline=timeline,
                              plan_duration=s.target_duration if preview else None)
             except Exception as e:
-                finish(False, f"Unerwarteter Fehler: {e}")
+                finish(False, trf('Unerwarteter Fehler: {0}', e))
                 return
             if res.cancelled:
                 self._rm(tmp)
-                finish(False, "Abgebrochen - temporaere Datei entfernt.")
+                finish(False, "Abgebrochen - temporäre Datei entfernt.")
                 return
             if not res.ok:
                 finish(False, res.message)
                 return
             note = (res.message + "\n") if res.message else ""
-            note += f"Encoder: {res.encoder}"
+            note += trf('Encoder: {0}', res.encoder)
             if res.encoder == "mp4v":
-                note += " (FFmpeg nicht gefunden - langsamer, groessere Datei)"
+                note += " (FFmpeg nicht gefunden - langsamer, größere Datei)"
             self.ui(lambda: self.log(note))
             if preview:
                 shown = tmp
@@ -1148,10 +1212,10 @@ class App(ctk.CTk):
                 finish(True, "Vorschau fertig.", shown)
                 return
             if song and not res.has_audio:
-                self.ui(lambda: self.status_var.set("Fuege Ton hinzu ..."))
+                self.ui(lambda: self.status_var.set("Füge Ton hinzu ..."))
                 ok, msg = mux_audio(tmp, song, final, s.target_duration)
                 if not ok:
-                    finish(False, f"Ton konnte nicht hinzugefuegt werden: {msg}\nStummes Video: {tmp}")
+                    finish(False, trf('Ton konnte nicht hinzugefügt werden: {0}\nStummes Video: {1}', msg, tmp))
                     return
                 self._rm(tmp)
             else:
@@ -1176,7 +1240,7 @@ class App(ctk.CTk):
             self.notify_done()
         if ok:
             self.bar.set(1)
-            self.log(f"Datei: {path}")
+            self.log(trf('Datei: {0}', path))
             if preview:
                 open_path(path)
                 self.log("(Das volle Video nutzt neue Zufallsschnitte und sieht im Detail anders aus.)")
@@ -1200,7 +1264,7 @@ class App(ctk.CTk):
         self.live_slider = ctk.CTkSlider(row, from_=0, to=100, number_of_steps=100,
                                          variable=self.live_start_var, width=380,
                                          command=lambda v: self.live_start_txt.set(
-                                             f"Start bei {fmt_mmss(float(v))}"))
+                                             trf('Start bei {0}', fmt_mmss(float(v)))))
         self.live_slider.pack(side="left")
         ctk.CTkLabel(row, textvariable=self.live_start_txt, width=120).pack(side="left", padx=8)
         ctk.CTkOptionMenu(row, values=list(LIVE_LEN_OPTIONS), variable=self.live_len_var,
@@ -1225,7 +1289,7 @@ class App(ctk.CTk):
             self.live_slider.configure(from_=0, to=hi, number_of_steps=max(1, int(hi)))
             if self.live_start_var.get() > hi:
                 self.live_start_var.set(hi)
-            self.live_start_txt.set(f"Start bei {fmt_mmss(self.live_start_var.get())}")
+            self.live_start_txt.set(trf('Start bei {0}', fmt_mmss(self.live_start_var.get())))
         except Exception:
             pass
 
@@ -1276,7 +1340,7 @@ class App(ctk.CTk):
                 pils = [Image.fromarray(cv2.cvtColor(f, cv2.COLOR_BGR2RGB)) for f in sink.frames]
                 self.ui(lambda: self._live_done(pils, "", rs.base_fps))
             except Exception as e:
-                msg = f"Fehler: {e}"
+                msg = trf('Fehler: {0}', e)
                 self.ui(lambda: self._live_done(None, msg, rs.base_fps))
 
         threading.Thread(target=work, daemon=True).start()
@@ -1287,8 +1351,7 @@ class App(ctk.CTk):
             self.live_status.set(msg or "Abgebrochen.")
             return
         self.live_pils = pils
-        self.live_status.set(f"Spielt in Schleife ({len(pils)} Bilder). Das volle Video hat andere "
-                             "Zufallsschnitte und Ton.")
+        self.live_status.set(trf('Spielt in Schleife ({0} Bilder). Das volle Video hat andere Zufallsschnitte und Ton.', len(pils)))
         self.live_token += 1
         self._live_tick(self.live_token, 0, int(1000 / max(1, fps)))
 
@@ -1319,9 +1382,9 @@ class App(ctk.CTk):
                 "full_length": bool(self.full_var.get()), "settings": asdict(self.s)}
         try:
             Path(path).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-            self.status_var.set(f"Projekt gespeichert: {Path(path).name}")
+            self.status_var.set(trf('Projekt gespeichert: {0}', Path(path).name))
         except OSError as e:
-            messagebox.showerror("Projekt", f"Konnte nicht speichern: {e}")
+            messagebox.showerror("Projekt", trf('Konnte nicht speichern: {0}', e))
 
     def load_project(self):
         path = filedialog.askopenfilename(
@@ -1334,7 +1397,7 @@ class App(ctk.CTk):
             if "gcg_project" not in data:
                 raise ValueError("Das ist keine GCG-Projektdatei.")
         except Exception as e:
-            messagebox.showerror("Projekt", f"Konnte nicht laden: {e}")
+            messagebox.showerror("Projekt", trf('Konnte nicht laden: {0}', e))
             return
         s = settings_from_dict(data.get("settings"))
         self.s = s
@@ -1343,11 +1406,11 @@ class App(ctk.CTk):
         self.refresh_songs()
         notes = []
         if song != NO_SONG and song not in self.songs:
-            notes.append(f"Das Lied '{song}' fehlt im Ordner 'audio files'.")
+            notes.append(trf("Das Lied '{0}' fehlt im Ordner 'audio files'.", song))
             song = NO_SONG
         self.song_var.set(song)
         self.check_media()
-        self.status_var.set(f"Projekt geladen: {Path(path).name}" + ("  " + " ".join(notes) if notes else ""))
+        self.status_var.set(trf('Projekt geladen: {0}', Path(path).name) + ("  " + " ".join(notes) if notes else ""))
         if notes:
             messagebox.showinfo("Projekt", " ".join(notes))
 
@@ -1367,7 +1430,7 @@ class App(ctk.CTk):
         self.text_var.set(", ".join(s.overlay_texts))
         cur_clip = (float(s.video_clip_min), float(s.video_clip_max))
         if cur_clip not in self.clip_options.values():
-            self.clip_options[f"{de(cur_clip[0])} bis {de(cur_clip[1])} Sekunden (Projekt)"] = cur_clip
+            self.clip_options[trf('{0} bis {1} Sekunden (Projekt)', de(cur_clip[0]), de(cur_clip[1]))] = cur_clip
         self.clip_var.set(next(k for k, v in self.clip_options.items() if v == cur_clip))
         self.preset_var.set(s.effect_preset if s.effect_preset in self.preset_values else CUSTOM_PRESET)
         self.refresh_prog_sources()
@@ -1381,7 +1444,7 @@ class App(ctk.CTk):
             v.set(words[i])
         cur = s.resolution
         if cur and list(cur) not in self.res_options.values():
-            self.res_options[f"{cur[0]} x {cur[1]} (Projekt)"] = list(cur)
+            self.res_options[trf('{0} x {1} (Projekt)', cur[0], cur[1])] = list(cur)
         self.res_var.set(next((k for k, v in self.res_options.items()
                                if v == (list(cur) if cur else None)), "Automatisch (aus den Bildern)"))
         self.fps_var.set(str(s.base_fps) if str(s.base_fps) in FPS_OPTIONS else "30")
@@ -1395,6 +1458,38 @@ class App(ctk.CTk):
         self.workers_var.set(inv_w.get(int(s.render_workers), "Automatisch (empfohlen)"))
         self.notify_var.set(bool(s.notify_done))
         self.refresh()
+
+    def texts_to_progression(self):
+        """Own texts from the Effects tab become the words of an 8-phase progression."""
+        texts = [t.strip() for t in self.text_var.get().split(",") if t.strip()]
+        if not texts:
+            messagebox.showinfo("Progression", "Tippe zuerst Wörter in das Textfeld (mit Komma getrennt).")
+            return
+        modes = list(PROG_MODES.values())
+        if self.prog_mode_key() == "off":
+            self.prog_mode_var.set(modes[2])
+        self.refresh_prog_sources()
+        self.prog_src_var.set(PROG_TEXTS)
+        self.refresh()
+        self.status_var.set("Progression ist an: deine Texte sind auf die 8 Phasen verteilt (Tab 'Progression').")
+
+    def switch_language(self):
+        """Deutsch <-> Englisch: speichert alles und startet das Fenster neu."""
+        if self.busy:
+            messagebox.showinfo("Sprache", "Bitte erst warten, bis das Rendern fertig ist.")
+            return
+        new = "en" if i18n.LANG == "de" else "de"
+        self.apply_to_settings()
+        self.s.language = new
+        self.cancel.set()
+        self.save_all()
+        try:
+            subprocess.Popen([sys.executable] if FROZEN else [sys.executable, str(APP_DIR / "gui.py")],
+                             cwd=str(ROOT_DIR if FROZEN else APP_DIR))
+        except Exception as e:
+            messagebox.showerror("Sprache", str(e))
+            return
+        self.destroy()
 
     def open_help(self, tab=None):
         if self.help_win is not None:
@@ -1431,16 +1526,11 @@ class App(ctk.CTk):
         s = self.s
         fx = [EFFECT_DE[k] for k, v in s.effects.items() if v]
         tempo = self.speed_var.get()
-        return (f"Lied: {self.song_var.get()}\n"
-                f"Medien: {self.media_info.get()}\n"
-                f"Tempo: {tempo}\n"
-                f"Laenge: {int(s.target_duration)} s\n"
-                f"Effekte: {', '.join(fx) if fx else 'keine'}\n"
-                f"Progression: {PROG_MODES.get(s.progression_mode)}")
+        return (trf('Lied: {0}\nMedien: {1}\nTempo: {2}\nLänge: {3} s\nEffekte: {4}\nProgression: {5}', self.song_var.get(), self.media_info.get(), tempo, int(s.target_duration), ', '.join(fx) if fx else 'keine', PROG_MODES.get(s.progression_mode)))
 
 
 class Wizard(ctk.CTkToplevel):
-    """Schritt-fuer-Schritt: nutzt dieselben Variablen wie die Tabs."""
+    """Schritt-für-Schritt: nutzt dieselben Variablen wie die Tabs."""
 
     def __init__(self, app):
         super().__init__(app)
@@ -1451,19 +1541,19 @@ class Wizard(ctk.CTkToplevel):
         self.transient(app)
         self.step = 0
         self.steps = [
-            ("1. Lied", "Waehle das Lied, zu dem das Video laufen soll. Das Programm erkennt "
+            ("1. Lied", "Wähle das Lied, zu dem das Video laufen soll. Das Programm erkennt "
                         "Tempo (BPM) und Drops automatisch.", app.build_song_section),
             ("2. Medien", "Hier siehst du, wie viele Bilder/Videos nutzbar sind. Mit dem "
                           "Downloader kannst du neue holen.", app.build_media_section),
             ("3. Tempo", "Wie schnell sollen die Bilder wechseln? Bei Beat-Sync schneidet das "
                          "Programm im Takt des Liedes.", app.build_speed_section),
-            ("4. Laenge", "Standard: so lang wie das Lied. Du kannst es auch kuerzer machen.",
+            ("4. Länge", "Standard: so lang wie das Lied. Du kannst es auch kürzer machen.",
              app.build_length_section),
             ("5. Takt", "Metronom, Text und Beat-Effekte im Rhythmus des Liedes.",
              app.build_rhythm_section),
-            ("6. Effekte", "Waehle ein Preset (z. B. Love) oder schalte Effekte einzeln ein und aus. "
+            ("6. Effekte", "Wähle ein Preset (z. B. Love) oder schalte Effekte einzeln ein und aus. "
                            "Die Vorschau zeigt, was jeder Effekt macht.", app.build_effects_scroll),
-            ("7. Progression", "Optional: das Video in 8 Phasen steigern, mit Pausen, anderen Woertern "
+            ("7. Progression", "Optional: das Video in 8 Phasen steigern, mit Pausen, anderen Wörtern "
                                "und schnellerem Metronom.", app.build_progression_scroll),
             ("8. Fertig", "Zusammenfassung. Am besten erst eine kurze Vorschau erstellen.",
              self.build_finish),
@@ -1476,11 +1566,11 @@ class Wizard(ctk.CTkToplevel):
         self.body.pack(fill="both", expand=True, padx=16, pady=10)
         nav = ctk.CTkFrame(self, fg_color="transparent")
         nav.pack(fill="x", padx=16, pady=(0, 14))
-        self.btn_back = ctk.CTkButton(nav, text="Zurueck", width=100, command=lambda: self.go(-1))
+        self.btn_back = ctk.CTkButton(nav, text="Zurück", width=100, command=lambda: self.go(-1))
         self.btn_back.pack(side="left")
         self.btn_next = ctk.CTkButton(nav, text="Weiter", width=100, command=lambda: self.go(1))
         self.btn_next.pack(side="right")
-        ctk.CTkButton(nav, text="Schliessen", width=100, fg_color="gray30",
+        ctk.CTkButton(nav, text="Schließen", width=100, fg_color="gray30",
                       command=self.destroy).pack(side="right", padx=8)
         self.show()
 
@@ -1492,8 +1582,8 @@ class Wizard(ctk.CTkToplevel):
         for w in self.body.winfo_children():
             w.destroy()
         title, expl, builder = self.steps[self.step]
-        self.head.configure(text=f"{title}   (Schritt {self.step + 1} von {len(self.steps)})")
-        self.expl.configure(text=expl)
+        self.head.configure(text=trf('{0}   (Schritt {1} von {2})', tr(title), self.step + 1, len(self.steps)))
+        self.expl.configure(text=tr(expl))
         builder(self.body)
         self.btn_back.configure(state="normal" if self.step > 0 else "disabled")
         self.btn_next.configure(state="normal" if self.step < len(self.steps) - 1 else "disabled")
@@ -1511,6 +1601,53 @@ class Wizard(ctk.CTkToplevel):
         self.app.start_render(preview)
 
 
+class Tooltip:
+    """Small explanation window that appears when the mouse rests on a widget."""
+
+    def __init__(self, widget, text, delay=450):
+        self.widget, self.text, self.delay = widget, text, delay
+        self.win, self.job = None, None
+        if not text:
+            return
+        for ev, fn in (("<Enter>", self._enter), ("<Leave>", self._leave), ("<ButtonPress>", self._leave)):
+            try:
+                widget.bind(ev, fn, add="+")
+            except Exception:
+                pass
+
+    def _enter(self, _e=None):
+        self._leave()
+        self.job = self.widget.after(self.delay, self._show)
+
+    def _show(self):
+        if self.win is not None:
+            return
+        try:
+            x = self.widget.winfo_pointerx() + 14
+            y = self.widget.winfo_pointery() + 16
+            self.win = tk.Toplevel(self.widget)
+            self.win.wm_overrideredirect(True)
+            self.win.wm_geometry(f"+{x}+{y}")
+            tk.Label(self.win, text=self.text, justify="left", wraplength=300, background="#2b2b2b",
+                     foreground="white", relief="solid", borderwidth=1, padx=8, pady=6).pack()
+        except Exception:
+            self.win = None
+
+    def _leave(self, _e=None):
+        if self.job is not None:
+            try:
+                self.widget.after_cancel(self.job)
+            except Exception:
+                pass
+            self.job = None
+        if self.win is not None:
+            try:
+                self.win.destroy()
+            except Exception:
+                pass
+            self.win = None
+
+
 class HelpWindow(ctk.CTkToplevel):
     """Help: one tab per topic (texts live in gcg/helptext.py) plus folder shortcuts and system check."""
 
@@ -1526,7 +1663,7 @@ class HelpWindow(ctk.CTkToplevel):
         app._set_icon(self)
         tabs = ctk.CTkTabview(self)
         tabs.pack(fill="both", expand=True, padx=12, pady=10)
-        for name, text in HELP.items():
+        for name, text in (HELP_EN if i18n.LANG == "en" else HELP).items():
             tabs.add(name)
             box = ctk.CTkTextbox(tabs.tab(name), wrap="word")
             box.pack(fill="both", expand=True)
@@ -1554,13 +1691,13 @@ class HelpWindow(ctk.CTkToplevel):
     def fill_system(self):
         info = self.app.ffmpeg_info
         n = os.cpu_count() or 1
-        lines = [f"Programmordner: {BASE_DIR}", f"CPU-Kerne: {n}", ""]
+        lines = [trf('Programmordner: {0}', ROOT_DIR), trf('CPU-Kerne: {0}', n), ""]
         if info is None:
             lines.append("FFmpeg: wird noch geprüft ... Fenster kurz schließen und wieder öffnen.")
         else:
             lines.append("FFmpeg: " + info["message"])
             if info["path"]:
-                lines.append(f"Pfad: {info['path']}")
+                lines.append(trf('Pfad: {0}', info['path']))
             if info["version"]:
                 lines.append(info["version"])
         self.sys_box.insert("1.0", "\n".join(lines))

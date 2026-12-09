@@ -18,8 +18,8 @@ from .settings import EFFECT_NAMES
 PREVIEW_W, PREVIEW_H = 108, 192
 FRAMES = 14
 FRAME_MS = 100
-NO_PREVIEW = {"png", "ov_files"}   # need the user's own files
-VERSION = 3
+NO_PREVIEW = set()   # every effect gets a demo (png / own files use a sample)
+VERSION = 4
 
 
 def _synthetic(idx, w, h):
@@ -85,6 +85,23 @@ def effect_frames(name, a, b, gif_frames=None, n=FRAMES):
                 out.append(fx.apply_exposure(a, 0.4 * e))
             else:
                 out.append(fx.chromatic_shift_fast(a, max(1, int(w * 0.04 * e))) if e > 0 else a)
+        return out
+    if name == "png":
+        heart = np.zeros((int(h * 0.35), int(h * 0.35), 4), np.uint8)
+        s_ = heart.shape[0]
+        for (cx, cy, r) in ((s_ * 0.33, s_ * 0.38, s_ * 0.2), (s_ * 0.67, s_ * 0.38, s_ * 0.2)):
+            cv2.circle(heart, (int(cx), int(cy)), int(r), (200, 80, 255, 255), -1, cv2.LINE_AA)
+        cv2.fillPoly(heart, [np.array([[int(s_ * 0.14), int(s_ * 0.5)], [int(s_ * 0.86), int(s_ * 0.5)],
+                                       [int(s_ * 0.5), int(s_ * 0.92)]])], (200, 80, 255, 255))
+        return [fx.add_png_overlay(a, heart, math.sin(math.pi * i / (n - 1))) for i in range(n)]
+    if name == "ov_files":
+        o = ov.make_overlay("neon_hearts", w, h, seed=9)
+        out = []
+        for i in range(n):
+            f = ov.blend(a, o.frame(0.4 + i * 0.12), 0.9)
+            cv2.putText(f, "DEIN GIF", (6, h - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.5,
+                        (255, 255, 255), 1, cv2.LINE_AA)
+            out.append(f)
         return out
     if name == "colorwindow":
         win = fx.prepare_window(a, random.Random(4))

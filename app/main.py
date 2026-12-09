@@ -7,9 +7,17 @@ import subprocess
 from dataclasses import replace
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(BASE_DIR))
+APP_DIR = Path(__file__).resolve().parent      # ...\app  (Programmcode)
+ROOT_DIR = APP_DIR.parent                       # Hauptordner (start.bat, settings.json)
+BASE_DIR = ROOT_DIR / "user data"               # alles, was Nutzer*innen befuellen
+sys.path.insert(0, str(APP_DIR))
+from gcg.layout import migrate_legacy
+MIGRATED, MIGRATE_PROBLEMS = migrate_legacy(ROOT_DIR, BASE_DIR)
+if MIGRATED:
+    print("Moved into 'user data':", ", ".join(MIGRATED))
 
+from gcg import i18n
+i18n.set_lang("en")
 from gcg.settings import (Settings, load_settings, save_settings, SPEED_PRESETS,
                           EFFECT_NAMES, AUTO_EFFECTS, MAX_VIDEO_SECONDS, EFFECT_LABEL_EN)
 from gcg.media import scan_media, validate_media, auto_resolution
@@ -24,7 +32,7 @@ try:
 except ImportError:
     msvcrt = None
 
-SETTINGS_FILE = BASE_DIR / "settings.json"
+SETTINGS_FILE = ROOT_DIR / "settings.json"
 
 
 # ---------------------------------------------------------------- input
@@ -370,7 +378,8 @@ def main():
         os.system("")   # enable ANSI/UTF-8 console
     print("\n  GOON CUMPILATION GENERATOR  v2  (18+)")
     s = load_settings(SETTINGS_FILE)
-    print(f"  Program folder : {BASE_DIR}")
+    print(f"  Program folder : {ROOT_DIR}")
+    print(f"  User data      : {BASE_DIR}")
     print(f"  Media (input)  : {BASE_DIR / s.download_folder}")
     print(f"  Songs          : {BASE_DIR / s.audio_folder}")
     print(f"  Videos (output): {BASE_DIR / s.output_folder}")

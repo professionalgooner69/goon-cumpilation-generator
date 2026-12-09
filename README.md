@@ -7,19 +7,40 @@ Effekt-Presets und eigenen Overlays. **Nur für Erwachsene (18+).**
 Ziel-System ist **Windows**. Auf anderen Systemen läuft der Renderer, die
 Start-Datei ist aber eine `.bat`.
 
-## Schnellstart
+## Installation
 
-1. Python 3.12 oder 3.13 installieren (`start.bat` bietet das per winget an). Neuere Versionen haben für einige Bibliotheken noch keine fertigen Pakete.
-2. `start.bat` doppelklicken. Beim ersten Start wird eine private Umgebung
+Es gibt zwei Wege, je nach Branch:
+
+### A) Branch `main` (Python-Projekt)
+
+1. Repository herunterladen (grüner Knopf **Code > Download ZIP**) und entpacken, oder per `git clone`.
+2. Python 3.12 oder 3.13 installieren (`start.bat` bietet das per winget an). Neuere Versionen haben für einige Bibliotheken noch keine fertigen Pakete.
+3. **`start.bat` doppelklicken.** Beim ersten Start wird eine private Umgebung
    (`.venv`) angelegt und alles Nötige installiert. Das braucht Internet und
-   ein paar Minuten.
-3. Die Oberfläche öffnet sich. Mit **Assistent starten** wirst du Schritt für
-   Schritt durch alles geführt, mit **Hilfe** gibt es Erklärungen zu Presets,
-   Phasen, Takt und Ordnern.
+   ein paar Minuten, danach startet es sofort.
 
-Wer lieber im Terminal arbeitet: `start_terminal.bat`.
+### B) Branch `executable` (fertiges Programm, kein Python nötig)
 
-## Ordner (liegen neben `start.bat`)
+1. Auf GitHub oben links den Branch **`executable`** wählen und **Code > Download ZIP**.
+2. ZIP entpacken (den **ganzen** Ordner behalten, `GCG.exe` braucht den Ordner `_internal` daneben).
+3. **`GCG\GCG.exe` doppelklicken.** Es wird nichts installiert, FFmpeg ist dabei.
+
+Windows SmartScreen oder dein Virenprogramm kann bei einer unbekannten exe
+warnen. Der Quellcode ist offen einsehbar, die exe wird mit `TestExecutable\build_exe.bat` (Branch `executable`) selbst gebaut.
+
+### Danach
+
+Die Oberfläche öffnet sich. Mit **Assistent starten** wirst du Schritt für
+Schritt durch alles geführt, mit **Hilfe** gibt es Erklärungen zu Presets,
+Phasen, Takt und Ordnern.
+
+Wer lieber im Terminal arbeitet (nur Python-Version): `app\start_terminal.bat`.
+
+## Ordner
+
+Im Hauptordner liegen nur `README.md`, `requirements.txt`, `start.bat` und
+`settings.json`. Der Programmcode steckt im Ordner `app`, alles, was du selbst
+befüllst, im Ordner `user data`:
 
 | Ordner | Inhalt |
 | --- | --- |
@@ -29,10 +50,10 @@ Wer lieber im Terminal arbeitet: `start_terminal.bat`.
 | `text presets` | Wort-Presets für die Progression (`.txt`) |
 | `effect presets` | Effekt-Presets (`.json`) |
 | `overlays` | eigene Overlay-GIFs oder -Videos (schwarz = durchsichtig) |
-| `projects` | gespeicherte Projekte (`.gcgproj`) |
+| `savefiles` | gespeicherte Projekte (`.gcgproj`) |
 | `cache` | Vorschau-GIFs und Lied-Analysen, darf gelöscht werden |
 
-Diese Ordner enthalten bewusst keine Medien im Repository. Sie werden beim
+Diese Ordner (alle in `user data`, dazu `metronome.gif` zum Austauschen) enthalten bewusst keine Medien im Repository. Sie werden beim
 ersten Start angelegt bzw. von dir befüllt.
 
 ## Was das Programm kann
@@ -53,6 +74,7 @@ ersten Start angelegt bzw. von dir befüllt.
   Metronom und stärkere Effekte.
 - **Live-Vorschau:** ein paar Sekunden direkt im Fenster abspielen, an beliebiger Stelle des Liedes.
 - **Projekte:** Lied und alle Einstellungen als eine Datei speichern und laden.
+- **Deutsch/Englisch:** kleiner Knopf "EN"/"DE" oben rechts, die Oberfläche startet dann in der anderen Sprache neu.
 - **Fortschritt:** Prozent, Restzeit und Signal, wenn das Video fertig ist.
 - **Schnelles Rendern:** mehrere CPU-Kerne, H.264 über FFmpeg (NVIDIA-Beschleunigung
   wird automatisch genutzt, wenn vorhanden).
@@ -69,7 +91,7 @@ Ohne FFmpeg entsteht nur ein größeres Video ohne Ton im ersten Durchgang.
 ## Tipps
 
 - Das Lied sollte **mindestens 2,5 bis 3 Minuten** lang sein, sonst werden die
-  Phasen der Progression zusammengelegt und die Pausen kommen kaum zur Geltung.
+  Phasen und Pausen der Progression kürzer, alle 8 Phasen bleiben aber erhalten.
 - Erst die **Vorschau** (15 Sekunden) rendern, dann das ganze Video.
 - Bei vielen Overlays hilft es, die **CPU-Kerne** im Tab "Render" zu erhöhen.
 - Strobe und sehr schnelle Schnitte können bei Lichtempfindlichkeit
@@ -78,9 +100,9 @@ Ohne FFmpeg entsteht nur ein größeres Video ohne Ton im ersten Durchgang.
 ## Entwicklung
 
 ```
-gui.py            Oberfläche (dünne Schale)
-main.py           Terminal-Version
-gcg/              Logik: settings, planner, renderer, effects, overlays,
+app/gui.py        Oberfläche (dünne Schale)
+app/main.py       Terminal-Version
+app/gcg/         Logik: settings, planner, renderer, effects, overlays,
                   progression, rhythm, analysis, audio, encoder, previews ...
 ```
 

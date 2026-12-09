@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 import time
 import subprocess
@@ -362,7 +363,7 @@ def reddit_extract_media_urls(post):
             else None
         )
         if redgifs_page:
-            print(f"  [NET] Resolving Redgifs embed...")
+            print("  [NET] Resolving Redgifs embed...")
             mp4_url, duration = resolve_redgifs_url(redgifs_page)
             if mp4_url:
                 results.append((mp4_url, True, duration))
@@ -505,6 +506,112 @@ def download_single_reddit_post(url_or_id, download_folder, include_videos=True)
             print(f"  [X] HTTP error: {e}")
     except Exception as e:
         print(f"  [X] Error: {e}")
+
+
+# =====================================================================
+#  X / TWITTER  - single post (images, videos, GIFs)
+# =====================================================================
+
+def twitter_parse_status_id(url):
+    m = re.search(r"status(?:es)?/(\d+)", url or "")
+    if m:
+        return m.group(1)
+    m = re.search(r"^(\d{5,25})$", (url or "").strip())
+    return m.group(1) if m else None
+
+
+def _twitter_media_fxtwitter(status_id):
+    """[(kind, url, duration_seconds_or_None)] via api.fxtwitter.com, or None on failure."""
+    r = requests.get(f"https://api.fxtwitter.com/status/{status_id}",
+                     headers={"User-Agent": REDDIT_HEADERS.get("User-Agent", "Mozilla/5.0")}, timeout=20)
+    if r.status_code != 200:
+        return None
+    media = (r.json().get("tweet") or {}).get("media") or {}
+    out = []
+    for m in media.get("all") or []:
+        kind = m.get("type")
+        url = m.get("url")
+        if url:
+            out.append((kind, url, m.get("duration")))
+    return out
+
+
+def _twitter_media_syndication(status_id):
+    """Same result via Twitter's own embed endpoint."""
+    import math
+    n = (int(status_id) / 1e15) * math.pi
+    ip, fp = int(n), n - int(n)
+    digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+    def b36(x):
+        s = ""
+        while x:
+            s = digits[x % 36] + s
+            x //= 36
+        return s or "0"
+    frac = ""
+    for _ in range(12):
+        fp *= 36
+        d = int(fp)
+        frac += digits[d]
+        fp -= d
+    token = (b36(ip) + frac).replace("0", "").replace(".", "")
+    r = requests.get("https://cdn.syndication.twimg.com/tweet-result",
+                     params={"id": status_id, "token": token or "a", "lang": "en"},
+                     headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
+    if r.status_code != 200:
+        return None
+    out = []
+    for m in r.json().get("mediaDetails") or []:
+        if m.get("type") == "photo":
+            out.append(("photo", m.get("media_url_https"), None))
+        else:
+            vs = [v for v in (m.get("video_info") or {}).get("variants", [])
+                  if v.get("content_type") == "video/mp4"]
+            if vs:
+                best = max(vs, key=lambda v: v.get("bitrate", 0))
+                dur = ((m.get("video_info") or {}).get("duration_millis") or 0) / 1000.0 or None
+                out.append(("gif" if m.get("type") == "animated_gif" else "video", best["url"], dur))
+    return out
+
+
+def download_single_twitter_post(url, download_folder, include_videos=True):
+    status_id = twitter_parse_status_id(url)
+    if not status_id:
+        print(f"  [X] Could not find a post ID in '{url}'.")
+        return
+    print(f"\n  [NET] [X/Twitter] Loading post {status_id} ...")
+    media = None
+    for fn in (_twitter_media_fxtwitter, _twitter_media_syndication):
+        try:
+            media = fn(status_id)
+        except Exception as e:
+            print(f"  [!] {fn.__name__} failed: {e}")
+            media = None
+        if media:
+            break
+    if not media:
+        print("  [X] No media found (post deleted, private, or without images/videos).")
+        return
+    os.makedirs(download_folder, exist_ok=True)
+    saved = 0
+    for i, (kind, murl, dur) in enumerate(media, 1):
+        if kind in ("video", "gif") and not include_videos:
+            print("  [>>] Video skipped (videos are switched off).")
+            continue
+        if kind in ("video", "gif") and MAX_VIDEO_SECONDS and dur and dur > MAX_VIDEO_SECONDS:
+            print(f"  [>>] Video too long ({dur:.0f}s) -- skipped.")
+            continue
+        if kind == "photo":
+            base = murl.split("?")[0]
+            ext = os.path.splitext(base)[1] or ".jpg"
+            dl_url = base + "?name=orig" if "twimg.com" in base else murl
+        else:
+            ext = ".mp4"
+            dl_url = murl
+        name = f"twitter_{status_id}_{i}{ext}"
+        if reddit_download_file(dl_url, os.path.join(download_folder, name)):
+            saved += 1
+    print(f"  Done: {saved} file(s) from X/Twitter.")
 
 
 # =====================================================================

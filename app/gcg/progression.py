@@ -12,6 +12,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .i18n import trf
+
 PHASE_PERCENT = [(0, 10), (10, 30), (30, 50), (50, 60),
                  (60, 80), (80, 90), (90, 95), (95, 100)]
 WORDS_PER_PHASE = 5          # words shown per phase (picked from the pool)
@@ -144,7 +146,26 @@ def parse_preset(text: str):
     return phases, pause[:MAX_WORDS_PER_PHASE], warns
 
 
-def load_words(folder, source: str, custom_lines=None):
+def spread_words(texts, rng=None):
+    """Own texts -> 8 phases: shuffled and dealt out round-robin, so every phase
+    (the last one too) gets words; with fewer than 8 texts they repeat."""
+    ws = split_words(",".join(texts or []))
+    if not ws:
+        return {}
+    rng = rng or random.Random()
+    ws = ws[:]
+    rng.shuffle(ws)
+    phases = {i: [] for i in range(1, 9)}
+    for k, w in enumerate(ws):
+        phases[k % 8 + 1].append(w)
+    for i in range(1, 9):
+        if not phases[i]:
+            phases[i] = [ws[(i - 1) % len(ws)]]
+        phases[i] = phases[i][:MAX_WORDS_PER_PHASE]
+    return phases
+
+
+def load_words(folder, source: str, custom_lines=None, rng=None):
     """-> (words {1..8: [...]}, pause_words, warnings). Never raises, always complete."""
     warns = []
     fallback = {i: split_words(NORMAL_WORDS[i]) for i in range(1, 9)}
@@ -156,6 +177,10 @@ def load_words(folder, source: str, custom_lines=None):
             if ws:
                 phases[i] = ws[:MAX_WORDS_PER_PHASE]
         pause = []
+    elif source == "texts":
+        phases, pause = spread_words(custom_lines, rng), []
+        if not phases:
+            warns.append("No own texts typed - normal preset words used.")
     else:
         ensure_default_presets(folder)
         p = Path(folder) / f"{source}.txt"
@@ -176,34 +201,87 @@ def load_words(folder, source: str, custom_lines=None):
 
 
 # ------------------------------------------------------------ planning
-def _snap(t, pts):
+def _snap(t, pts, window=None):
     if not pts:
         return t
+    window = SNAP_WINDOW if window is None else window
     i = bisect.bisect_left(pts, t)
     best = min(pts[max(0, i - 1):i + 1], key=lambda p: abs(p - t))
-    return best if abs(best - t) <= SNAP_WINDOW else t
+    return best if abs(best - t) <= window else t
+
+
+def final_min(duration, pause_s=4.0):
+    """Guaranteed length (net, seconds) of the LAST phase: at least 15 % of the
+    video, at most 40 s (and never more than 30 % of the room left for phases)."""
+    T = max(1.0, float(duration))
+    p = min(max(0.0, float(pause_s)), 0.05 * T)
+    return min(0.3 * (T - 7 * p), 0.15 * T, 40.0)
+
+
+def adjusted_values(duration, pause_s=4.0, min_phase_s=8.0):
+    """(pause, min phase) that are really used. Short videos get shorter pauses
+    and a shorter minimum so that ALL 8 phases fit, whatever the user typed."""
+    T = max(1.0, float(duration))
+    p = min(max(0.0, float(pause_s)), 0.05 * T)
+    room = (T - 7 * p) - final_min(T, p)
+    m = min(float(min_phase_s), 0.85 * max(0.2, room) / 7.0)
+    return p, max(0.2, m)
+
+
+def _borders(T, p, m):
+    """The 7 phase borders (seconds). PHASE_PERCENT as long as every phase is
+    long enough; otherwise short phases are lengthened and long ones give up
+    time. The last (strongest) phase always gets at least final_min()."""
+    n = len(PHASE_PERCENT)
+    share = [(hi - lo) / 100.0 for lo, hi in PHASE_PERCENT]
+    plain = [hi / 100.0 * T for _, hi in PHASE_PERCENT[:-1]]
+    nets0 = [share[i] * T - (p if 0 < i < n - 1 else p / 2) for i in range(n)]
+    floors = [m] * (n - 1) + [max(m, final_min(T, p))]
+    if all(x >= f for x, f in zip(nets0, floors)):
+        return plain
+    total = T - (n - 1) * p
+    nets = [max(x, f) for x, f in zip(nets0, floors)]
+    for _ in range(30):
+        over = sum(nets) - total
+        if over <= 1e-6:
+            break
+        room = [x - f for x, f in zip(nets, floors)]
+        s = sum(room)
+        if s <= 1e-9:
+            break
+        nets = [x - over * (r / s) for x, r in zip(nets, room)]
+    out, t = [], 0.0
+    for i in range(n - 1):
+        t += nets[i] + (p / 2 if i == 0 else p)
+        out.append(t)
+    return out
 
 
 def plan_stages(duration, pause_s=4.0, min_phase_s=8.0, snaps=()) -> list:
     """Timeline of phases and pauses (no words yet), covering [0, duration].
 
-    - phase borders come from PHASE_PERCENT; a pause of pause_s is centred on
-      each border; pause edges snap to the nearest beat/drop (within 1.5 s)
-    - a phase shorter than min_phase_s is merged with its neighbour
-      (level = duration-weighted mean), so short songs get fewer phases."""
+    - pauses are centred on the phase borders and snap to the nearest beat or
+      drop (within 1.5 s)
+    - short videos: pause and minimum phase length shrink (adjusted_values) and
+      the borders move so ALL 8 phases appear, the last one included
+    - a phase is merged only if it ends up shorter than 0.8 s; the merged phase
+      keeps the HIGHER level."""
     T = max(1.0, float(duration))
     pts = sorted(float(x) for x in snaps)
-    pause_s = max(0.0, float(pause_s))
+    pause_s, m = adjusted_values(T, pause_s, min_phase_s)
+    window = min(SNAP_WINDOW, 0.25 * m)
+    min_phase_s = min(0.8, m)
+    borders = _borders(T, pause_s, m)
     n = len(PHASE_PERCENT)
     phases, pauses, t = [], [], 0.0     # phases: [level, a, b]
-    for i, (_, hi) in enumerate(PHASE_PERCENT, 1):
+    for i in range(1, n + 1):
         if i == n:
             phases.append([float(i), t, T])
             break
-        bd = hi / 100.0 * T
+        bd = borders[i - 1]
         if pause_s > 0:
-            ps = max(t, _snap(bd - pause_s / 2, pts))
-            pe = _snap(bd + pause_s / 2, pts)
+            ps = max(t, _snap(bd - pause_s / 2, pts, window))
+            pe = _snap(bd + pause_s / 2, pts, window)
             if pe < ps + pause_s * 0.5:
                 pe = ps + pause_s
             ps, pe = min(ps, T), min(pe, T)
@@ -218,8 +296,7 @@ def plan_stages(duration, pause_s=4.0, min_phase_s=8.0, snaps=()) -> list:
             break
         j = k if k < len(phases) - 1 else k - 1        # merge phases[j] and phases[j+1]
         a, b = phases[j], phases[j + 1]
-        la, lb = max(0.01, a[2] - a[1]), max(0.01, b[2] - b[1])
-        phases[j:j + 2] = [[(a[0] * la + b[0] * lb) / (la + lb), a[1], b[2]]]
+        phases[j:j + 2] = [[max(a[0], b[0]), a[1], b[2]]]
         pauses.pop(j)
     stages = []
     for k, (lvl, a, b) in enumerate(phases):
@@ -236,8 +313,9 @@ def build_plan(s, base_dir, duration, timeline=None, rng=None):
     if timeline is not None:
         snaps = list(getattr(timeline, "beats", [])) + list(getattr(timeline, "drops", []))
     stages = plan_stages(duration, s.pause_seconds, s.min_phase_seconds, snaps)
+    lines = s.overlay_texts if s.progression_source == "texts" else s.custom_phase_words
     words, pause_words, warns = load_words(Path(base_dir) / s.presets_folder,
-                                           s.progression_source, s.custom_phase_words)
+                                           s.progression_source, lines, rng)
     for st in stages:
         pool = pause_words if st.kind == "pause" else words[st.level]
         st.words = rng.sample(pool, min(WORDS_PER_PHASE, len(pool)))
@@ -254,9 +332,27 @@ def metronome_factor(st) -> float:
     return 0.0 if st.kind == "pause" else 0.4 + (st.level - 1) / 7.0
 
 
+def metronome_sync_mult(st) -> float:
+    """In beat sync the metronome gets faster only in whole/half beat steps:
+    levels 1-4 as set, 5-7 twice as fast, 8 four times as fast."""
+    if st.kind == "pause":
+        return 1.0
+    return 1.0 if st.level <= 4 else (2.0 if st.level <= 7 else 4.0)
+
+
 def effect_scale(st) -> float:
     """Effect strength: 0.5 in a pause, 0.7..1.2 by level."""
     return 0.5 if st.kind == "pause" else 0.7 + 0.5 * (st.level - 1) / 7.0
+
+
+def adjust_note(duration, pause_s, min_phase_s):
+    """Short note when the typed pause / minimum phase had to be shortened, else ''."""
+    p, m = adjusted_values(duration, pause_s, min_phase_s)
+    if p < float(pause_s) - 0.05 or m < float(min_phase_s) - 0.05:
+        return trf("Hinweis: Bei {0} s Länge wurden Pause auf {1} s und Mindestlänge auf {2} s gekürzt, "
+                   "damit alle 8 Phasen bis zur letzten vorkommen.",
+                   int(round(duration)), f"{p:.1f}", f"{m:.1f}")
+    return ""
 
 
 def summary_lines(stages) -> list:
@@ -264,7 +360,7 @@ def summary_lines(stages) -> list:
     out = []
     for st in stages:
         if st.kind == "pause":
-            out.append(f"  PAUSE        {fmt(st.start)} - {fmt(st.end)}  ({st.end - st.start:.0f} s)")
+            out.append(trf("  PAUSE        {0} - {1}  ({2:.0f} s)", fmt(st.start), fmt(st.end), st.end - st.start))
         else:
-            out.append(f"  Phase (lvl {st.level})  {fmt(st.start)} - {fmt(st.end)}  ({st.end - st.start:.0f} s)")
+            out.append(trf("  Phase (Stufe {0})  {1} - {2}  ({3:.0f} s)", st.level, fmt(st.start), fmt(st.end), st.end - st.start))
     return out

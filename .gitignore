@@ -235,3 +235,8 @@ fragenclaude.txt
 !icon.ico
 !metronome.gif
 projects/
+
+# --- Neue Struktur: Nutzerdaten + Exe-Bau-Ordner ---
+user data/*
+!user data/metronome.gif
+TestExecutable/
