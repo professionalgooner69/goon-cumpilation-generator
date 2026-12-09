@@ -13,10 +13,11 @@ interface (and an [assistant](#assistant) that walks you through it).
 
 ## Table of contents
 
-1. [Installation](#installation)
+1. [Example](#example)
+2. [Installation](#installation)
    - [Option A: executable (no Python needed)](#option-a-executable-no-python-needed)
    - [Option B: Python version (`main` branch)](#option-b-python-version-main-branch)
-2. [How to use](#how-to-use)
+3. [How to use](#how-to-use)
    - [First video in five minutes](#first-video-in-five-minutes)
    - [Assistant](#assistant)
    - [Song tab](#song-tab)
@@ -28,11 +29,21 @@ interface (and an [assistant](#assistant) that walks you through it).
    - [Render tab](#render-tab)
    - [Download tab](#download-tab)
    - [Top bar: Save, Load, Help, language](#top-bar-save-load-help-language)
-3. [Folders](#folders)
-4. [FFmpeg](#ffmpeg)
-5. [Tips & safety](#tips--safety)
-6. [For developers](#for-developers)
-7. [Legal](#legal)
+4. [Folders](#folders)
+5. [FFmpeg](#ffmpeg)
+6. [Tips & safety](#tips--safety)
+7. [For developers](#for-developers)
+8. [Legal](#legal)
+
+---
+
+## Example
+
+A 24-second sample made with GCG itself: the **chaos** effect preset (without overlays), the Professional Gooner word preset and 39 free cat photos from Wikimedia Commons, no song.
+
+<p align="center"><img src="docs/gcg-demo.gif" alt="Example video made with GCG" width="288"></p>
+
+*Photos: CC0, public domain, CC BY and CC BY-SA images from [Wikimedia Commons](https://commons.wikimedia.org/) (authors and licenses on the file pages). The GIF is a small, low-fps preview; real renders are full-size 9:16 video.*
 
 ---
 
