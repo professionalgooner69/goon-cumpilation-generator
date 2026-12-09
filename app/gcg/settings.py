@@ -67,6 +67,72 @@ EFFECT_LABEL_DE = {
     "ov_shapes": "Overlay: verrückte Neon-Formen", "ov_files": "Overlay: eigene GIF-/Video-Dateien",
 }
 
+EFFECT_HELP_DE = {
+    "zoom": "Beim Bildwechsel zoomt das neue Bild kurz hinein oder heraus, als würde die Kamera hindurchfliegen. Der Klassiker, wirkt ruhig und flüssig.",
+    "ghost": "Geister-Überblendung: Altes und neues Bild liegen einen Moment halbdurchsichtig übereinander (Doppelbelichtung), dann bleibt das neue.",
+    "zoomblur": "Das Bild wird beim Wechsel vom Mittelpunkt aus verwischt, wie bei sehr schneller Fahrt, und das neue Bild schärft sich nach.",
+    "whip": "Wisch-Übergang: Das Bild wird seitlich oder senkrecht verwischt und 'weggewischt', das neue wischt herein. Wie eine schnelle Kameraschwenkung.",
+    "flash": "Kurzer weißer Blitz mit senkrechtem Bewegungsunschärfe-Schleier genau beim Schnitt. Wirkt wie ein Kamerablitz.",
+    "tiles": "Kachelwand: Das neue Bild gleitet als Gitter aus vielen kleinen Kacheln schräg ins Bild. Nur gelegentlich (ca. jeder fünfte Wechsel), sonst wird es zu viel.",
+    "saturation": "Funktioniert nur mit Zoom-Übergang: Beim Zoomen werden die Farben kurz kräftiger.",
+    "parallax": "Das Bild schiebt sich während der Anzeige langsam seitlich, so wirkt ein Standbild lebendig.",
+    "shake": "Zufälliges Wackeln des Bildes, wie eine zitternde Kamera. Pro Phase stärker, wenn die Progression Effekte steigert.",
+    "glitch": "Digitale Störung: Farbkanäle springen kurz versetzt auseinander. Tritt zufällig auf, nicht in jedem Bild.",
+    "strobe": "Weißer Blitz am Anfang jedes Schnitts, bei Drops stärker. Achtung: Kann bei Lichtempfindlichkeit Anfälle auslösen.",
+    "pulse": "Warmes Aufleuchten (Überbelichtung) in den ersten Bildern nach jedem Schnitt, als würde das Bild kurz 'atmen'.",
+    "colorwindow": "Das Bild wird dunkel und schwarzweiß, nur ein farbiges Fenster (zum Beispiel die Augen) gleitet farbig herein. Kommt bei etwa jedem dritten Standbild vor.",
+    "punch": "Beat-Punch: Auf jedem Beat des Liedes zoomt das Bild kurz um ein paar Prozent und federt zurück. Braucht ein analysiertes Lied.",
+    "beatpulse": "Auf jedem Beat leuchtet das Bild kurz auf und dunkelt wieder ab. Weicher als Strobe. Braucht ein analysiertes Lied.",
+    "beatsplit": "Auf jedem Beat springen die Farbkanäle kurz auseinander (RGB-Versatz) und schnappen zurück. Braucht ein analysiertes Lied.",
+    "vignette": "Die Bildränder werden dunkler, der Blick geht zur Mitte.",
+    "chromatic": "Rote und blaue Farbanteile sind leicht seitlich versetzt, wie bei einem billigen Objektiv. Dauerhaft an.",
+    "scanlines": "Feine dunkle Linien über dem ganzen Bild, wie ein alter Röhrenfernseher.",
+    "glow": "Weiches rosa Leuchten über hellen Stellen (Bloom). Macht das Bild verträumter.",
+    "text": "Die Wörter aus dem Textfeld (oder aus der Progression) werden groß eingeblendet. Bei Takt-Sync wechseln sie alle n Beats.",
+    "png": "Legt deine eigenen PNG-Bilder (mit Transparenz, aus den Einstellungen) mittig über das Video. Die Vorschau zeigt ein Beispiel-Herz.",
+    "gif": "Das Metronom-GIF läuft in der Ecke. Mit Takt-Sync schwingt es zum BPM des Liedes.",
+    "ov_sparkles": "Überlagerung: glitzernde Funken, die über das Bild fliegen. Läuft blockweise 1,5 bis 4 Sekunden.",
+    "ov_neon_hearts": "Überlagerung: leuchtende Neon-Herzen, die aufsteigen.",
+    "ov_drip_hearts": "Überlagerung: Herzen, die tropfen und Farbe verlaufen lassen.",
+    "ov_splat": "Überlagerung: bunte Farbspritzer, die aufklatschen.",
+    "ov_plasma": "Überlagerung: lila Plasma-Blitze, wie Strom oder Energie.",
+    "ov_shapes": "Überlagerung: neonfarbene Formen (Kreise, Dreiecke, Linien), die wild durchs Bild schweben.",
+    "ov_files": "Legt eigene GIFs oder Videos aus dem Ordner 'overlays' über das Video. Schwarz wird durchsichtig, am besten Clips mit schwarzem Hintergrund. Die Vorschau zeigt nur ein Beispiel.",
+}
+
+EFFECT_HELP_EN = {
+    "zoom": "On every cut the new image briefly zooms in or out, as if the camera flew through. The classic, calm and smooth.",
+    "ghost": "Ghost crossfade: for a moment old and new image lie on top of each other half transparent (double exposure), then the new one stays.",
+    "zoomblur": "On the cut the image is smeared outwards from the centre, like very fast travel, and the new image sharpens.",
+    "whip": "Whip transition: the image is smeared sideways or vertically and 'wiped away', the new one wipes in. Like a fast camera pan.",
+    "flash": "A short white flash with a vertical motion-blur veil exactly on the cut. Looks like a camera flash.",
+    "tiles": "Photo wall: the new image glides in diagonally as a grid of many small tiles. Only now and then (about every fifth cut), otherwise it is too much.",
+    "saturation": "Only works with the zoom transition: while zooming the colours briefly get stronger.",
+    "parallax": "The image slowly slides sideways while it is shown, so a still image feels alive.",
+    "shake": "Random shaking of the image, like a trembling camera. Stronger per phase when the progression raises effects.",
+    "glitch": "Digital disturbance: colour channels briefly jump apart. Happens at random, not in every image.",
+    "strobe": "White flash at the start of every cut, stronger on drops. Warning: can trigger seizures in people with light sensitivity.",
+    "pulse": "Warm glow (overexposure) in the first frames after every cut, as if the image briefly 'breathed'.",
+    "colorwindow": "The image becomes dark and black and white, only a colour window (for example the eyes) glides in in colour. Appears on about every third still image.",
+    "punch": "Beat punch: on every beat of the song the image briefly zooms by a few percent and springs back. Needs an analysed song.",
+    "beatpulse": "On every beat the image lights up briefly and dims again. Softer than strobe. Needs an analysed song.",
+    "beatsplit": "On every beat the colour channels briefly jump apart (RGB split) and snap back. Needs an analysed song.",
+    "vignette": "The image edges get darker, the eye is drawn to the centre.",
+    "chromatic": "Red and blue colour parts are slightly shifted sideways, like a cheap lens. Always on.",
+    "scanlines": "Fine dark lines over the whole image, like an old tube TV.",
+    "glow": "Soft pink glow over bright areas (bloom). Makes the image dreamier.",
+    "text": "The words from the text field (or from the progression) are shown big. With rhythm sync they change every n beats.",
+    "png": "Lays your own PNG images (with transparency, from the settings) in the middle over the video. The preview shows a sample heart.",
+    "gif": "The metronome GIF runs in the corner. With rhythm sync it swings to the BPM of the song.",
+    "ov_sparkles": "Overlay: glittering sparks flying over the image. Runs in blocks of 1.5 to 4 seconds.",
+    "ov_neon_hearts": "Overlay: glowing neon hearts rising up.",
+    "ov_drip_hearts": "Overlay: hearts that drip and let colour run.",
+    "ov_splat": "Overlay: colourful paint splats landing.",
+    "ov_plasma": "Overlay: purple plasma lightning, like electricity or energy.",
+    "ov_shapes": "Overlay: neon shapes (circles, triangles, lines) floating wildly through the image.",
+    "ov_files": "Lays your own GIFs or videos from the folder 'overlays' over the video. Black becomes transparent, clips with a black background work best. The preview only shows an example.",
+}
+
 AUTO_EFFECTS = {k: False for k in EFFECT_NAMES}
 AUTO_EFFECTS.update({k: True for k in ("zoom", "ghost", "zoomblur", "whip", "flash", "saturation",
                                        "shake", "text", "gif", "glitch", "strobe", "vignette",
@@ -144,6 +210,7 @@ class Settings:
     text_every_beats: int = 2                # text changes every n beats (0 = per cut)
     beat_strength: float = 1.0               # strength of punch / pulse / split
     render_workers: int = 0                  # 0 = automatic, 1 = single core
+    language: str = "de"                     # "de" or "en" (gcg/i18n.py)
     notify_done: bool = True                 # sound + blinking window when a render is done
 
     # -- derived ------------------------------------------------------

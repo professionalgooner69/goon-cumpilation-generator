@@ -20,7 +20,7 @@ from . import effects as fx
 from .media import ImageCache, auto_resolution
 from .encoder import open_sink
 from .planner import plan_segments, plan_on_beats
-from .progression import build_plan, stage_at, metronome_factor, effect_scale
+from .progression import build_plan, stage_at, metronome_factor, metronome_sync_mult, effect_scale
 from . import overlays as ov
 from . import rhythm
 from .audio import find_ffmpeg
@@ -469,11 +469,16 @@ def _run_segments(job, segs, writer, seed, prev_seg, is_cancelled, progress):
             win = fx.prepare_window(base, rng)
         st = stage_at(stages, (seg.start + n / 2) / fps + job.stage_offset) if stages else None
         if st is not None:
-            text = rng.choice(st.words) if st.words else None
+            if st.words and st is stages[-1]:
+                text = st.words[si % len(st.words)]       # last phase: words in order
+            else:
+                text = rng.choice(st.words) if st.words else None
             gfac, escale = metronome_factor(st), (effect_scale(st) if eff_on else 1.0)
+            gmult = metronome_sync_mult(st)
         else:
             text = rng.choice(texts) if texts else None
             gfac, escale = 1.0, 1.0
+            gmult = 1.0
         png = rng.choice(pngs) if pngs else None
         fade = max(1, min(int(s.text_fade_frames), n // 3 or 1))
         strobe_n = int(s.strobe_duration * fps)
@@ -521,7 +526,13 @@ def _run_segments(job, segs, writer, seed, prev_seg, is_cancelled, progress):
                     sst = stage_at(stages, t + job.stage_offset) if stages else None
                     words = (sst.words if sst is not None else texts)
                     grp, p = rhythm.text_group(clock, t, s.text_every_beats)
-                    word = rhythm.pick_word(words, grp, job.seed)
+                    if sst is not None and sst is stages[-1] and words:
+                        # last phase: all its words in a fixed order, none is skipped
+                        g0 = rhythm.text_group(clock, max(sst.start - job.stage_offset, 0.0),
+                                               s.text_every_beats)[0]
+                        word = words[(grp - g0) % len(words)]
+                    else:
+                        word = rhythm.pick_word(words, grp, job.seed)
                     if word:
                         frame = fx.add_text_overlay(frame, word, rhythm.text_alpha(p),
                                                     s.text_font_scale, color, s.text_thickness)
@@ -550,7 +561,7 @@ def _run_segments(job, segs, writer, seed, prev_seg, is_cancelled, progress):
                 if sync_gif:
                     if gfac > 0:                   # 0 = pause: the metronome stands still
                         gif_idx = rhythm.metronome_index(clock, t, len(gif_frames),
-                                                         s.gif_beats_per_loop)
+                                                         s.gif_beats_per_loop / gmult)
                     idx = gif_idx
                 else:
                     idx = int(gif_pos) if gif_ms > 0 else gframe

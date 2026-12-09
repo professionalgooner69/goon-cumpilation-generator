@@ -1,7 +1,7 @@
 @echo off
 setlocal
 title Goon Cumpilation Generator Alpha
-cd /d "%~dp0"
+cd /d "%~dp0.."
 
 set "PYTHON="
 set "VENV_PY=.venv\Scripts\python.exe"
@@ -96,13 +96,13 @@ echo ==========================================
 echo   Step 3/3: Starting generator
 echo ==========================================
 
-if not exist main.py (
-    echo [X] main.py not found in %CD%
+if not exist app\main.py (
+    echo [X] app\main.py not found in %CD%
     pause
     exit /b 1
 )
 
-"%VENV_PY%" main.py
+"%VENV_PY%" app\main.py
 
 echo.
 pause
